@@ -1,7 +1,14 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
-import Badge from '../common/Badge';
+import { Outlet } from 'react-router-dom';
+import Header from './Header';
+import Sidebar from './Sidebar';
+import ThemeToggle from '../common/ThemeToggle';
 import './DashboardShell.css';
+
+const PORTAL_FOOTER_LINKS = [
+  { label: 'Customer Storefront', to: '/' },
+  { label: 'Switch Account', to: '/login' },
+];
 
 function DashboardShell({
   portalName,
@@ -21,58 +28,39 @@ function DashboardShell({
 
   return (
     <div className="portal-shell" style={shellStyle}>
-      <div
-        className={`portal-backdrop ${menuOpen ? 'open' : ''}`}
-        onClick={() => setMenuOpen(false)}
+      <Sidebar
+        title={portalName}
+        roleLabel={roleLabel}
+        badgeVariant={badgeVariant}
+        links={links}
+        footerLinks={PORTAL_FOOTER_LINKS}
+        isOpen={menuOpen}
+        onClose={() => setMenuOpen(false)}
       />
 
-      <aside className={`portal-sidebar ${menuOpen ? 'open' : ''}`}>
-        <div className="portal-brand">
-          <span className="portal-brand-title">{portalName}</span>
-          <Badge variant={badgeVariant}>{roleLabel}</Badge>
-        </div>
-
-        <nav className="portal-nav" aria-label={`${roleLabel} navigation`}>
-          {links.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to.split('/').length <= 2}
-              className={({ isActive }) =>
-                `portal-nav-link ${isActive ? 'active' : ''}`.trim()
-              }
-              onClick={() => setMenuOpen(false)}
-            >
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className="portal-sidebar-footer">
-          <Link to="/" className="portal-nav-link">
-            Customer Storefront
-          </Link>
-          <Link to="/login" className="portal-nav-link">
-            Switch Account
-          </Link>
-        </div>
-      </aside>
-
       <div className="portal-main">
-        <header className="portal-topbar">
-          <div className="row-wrap">
-            <button
-              type="button"
-              className="portal-menu-btn"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              aria-label="Toggle navigation menu"
-            >
-              Menu
-            </button>
-            <span className="text-muted">{portalName}</span>
-          </div>
-          <div className="row-wrap">{topbarRight}</div>
-        </header>
+        <Header
+          leftSlot={
+            <>
+              <button
+                type="button"
+                className="portal-menu-btn"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-label="Toggle navigation menu"
+                aria-expanded={menuOpen}
+              >
+                Menu
+              </button>
+              <span className="text-muted">{portalName}</span>
+            </>
+          }
+          rightSlot={
+            <>
+              <ThemeToggle />
+              {topbarRight}
+            </>
+          }
+        />
 
         <main className="portal-content">
           <Outlet />

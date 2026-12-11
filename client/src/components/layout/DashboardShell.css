@@ -4,90 +4,11 @@
   background-color: var(--color-bg);
 }
 
-.portal-sidebar {
-  width: var(--sidebar-width);
-  background-color: var(--color-surface);
-  border-right: 1px solid var(--color-border);
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-5) var(--space-4);
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  flex-shrink: 0;
-}
-
-.portal-brand {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-bottom: var(--space-4);
-  margin-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.portal-brand-title {
-  font-size: var(--font-size-lg);
-  font-weight: 700;
-}
-
-.portal-nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  flex: 1;
-}
-
-.portal-nav-link {
-  display: flex;
-  align-items: center;
-  padding: 0.6rem 0.85rem;
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  color: var(--color-text-muted);
-  transition: background-color var(--transition-fast), color var(--transition-fast);
-}
-
-.portal-nav-link:hover {
-  background-color: var(--color-surface-muted);
-  color: var(--color-text);
-}
-
-.portal-nav-link.active {
-  background-color: var(--portal-accent-bg, var(--color-primary-light));
-  color: var(--portal-accent, var(--color-primary));
-  font-weight: 600;
-}
-
-.portal-sidebar-footer {
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-border);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
 .portal-main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-}
-
-.portal-topbar {
-  height: var(--header-height);
-  background-color: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
-  padding: 0 var(--space-6);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  position: sticky;
-  top: 0;
-  z-index: 20;
 }
 
 .portal-menu-btn {
@@ -105,39 +26,10 @@
   flex: 1;
 }
 
-.portal-backdrop {
-  display: none;
-}
-
 @media (max-width: 900px) {
   .portal-menu-btn {
     display: inline-flex;
     align-items: center;
-  }
-
-  .portal-sidebar {
-    position: fixed;
-    left: 0;
-    top: 0;
-    z-index: 40;
-    transform: translateX(-100%);
-    transition: transform var(--transition-fast);
-  }
-
-  .portal-sidebar.open {
-    transform: translateX(0);
-  }
-
-  .portal-backdrop.open {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: rgba(17, 24, 39, 0.4);
-    z-index: 30;
-  }
-
-  .portal-topbar {
-    padding: 0 var(--space-4);
   }
 
   .portal-content {

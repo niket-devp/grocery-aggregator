@@ -9,7 +9,7 @@ function DeliveryLayout() {
       roleLabel="Delivery"
       badgeVariant="warning"
       accentColor="var(--color-delivery)"
-      accentBg="#ffedd5"
+      accentBg="var(--color-delivery-bg)"
       links={ROLE_LINKS[ROLES.DELIVERY]}
       topbarRight={<Badge variant="success">Status: Available</Badge>}
     />

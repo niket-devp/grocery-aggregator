@@ -9,7 +9,7 @@ function ShopkeeperLayout() {
       roleLabel="Shopkeeper"
       badgeVariant="neutral"
       accentColor="var(--color-shopkeeper)"
-      accentBg="#ede9fe"
+      accentBg="var(--color-shopkeeper-bg)"
       links={ROLE_LINKS[ROLES.SHOPKEEPER]}
       topbarRight={<Badge variant="success">Store Status: Active</Badge>}
     />
