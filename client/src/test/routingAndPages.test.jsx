@@ -318,11 +318,13 @@ describe('Customer Routes & Screens', () => {
 });
 
 describe('Auth & Shop Registration Routes', () => {
-  it('renders LoginPage without role field and signs in to Customer storefront', async () => {
+  it('renders LoginPage with empty default fields, no role field, and signs in to Customer storefront', async () => {
     const user = userEvent.setup();
     renderRoute('/login');
 
     expect(screen.queryByLabelText(/Portal Role/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Email/)).toHaveValue('');
+    expect(screen.getByLabelText(/Password/)).toHaveValue('');
 
     await user.type(screen.getByLabelText('Email'), 'user@freshcart.in');
     await user.type(screen.getByLabelText('Password'), 'password123');
@@ -344,24 +346,73 @@ describe('Auth & Shop Registration Routes', () => {
     expect(screen.getByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
   });
 
-  it('renders RegisterShopPage with +91 mobile input, mailto:bd@freshkartin, and submits pending request', async () => {
+  it('requires user login on RegisterShopPage and submits full shop details once logged in', async () => {
     const user = userEvent.setup();
-    renderRoute('/register-shop');
+    const guestView = renderRoute('/register-shop');
+    expect(screen.getByRole('heading', { name: 'Login Required to Register Shop' })).toBeInTheDocument();
+    guestView.unmount();
 
+    // Sign in first, then visit /register-shop
+    const loginView = renderRoute('/login?redirect=/register-shop');
+    await user.type(screen.getByLabelText('Email'), 'ramesh@mart.in');
+    await user.type(screen.getByLabelText('Password'), 'password123');
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    expect(screen.getByRole('heading', { name: 'Register Your Shop' })).toBeInTheDocument();
     expect(screen.getByText('+91')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'bd@freshkartin' })).toHaveAttribute('href', 'mailto:bd@freshkartin');
+    expect(screen.getByLabelText('Shop Photo')).toHaveAttribute('type', 'file');
+    expect(screen.getByLabelText('Required Documents (GST / KYC)')).toHaveAttribute('type', 'file');
 
     await user.type(screen.getByLabelText('Your Name'), 'Ramesh Patel');
+    await user.type(screen.getByLabelText('Shop Name'), 'Ramesh Mart');
     await user.type(screen.getByLabelText('Mobile Number'), '9876543210');
     await user.type(screen.getByLabelText('Email'), 'ramesh@mart.in');
-    await user.type(screen.getByLabelText('Location'), 'Baner, Pune');
+    await user.type(screen.getByLabelText('GST Number'), '27ABCDE1234F1Z5');
+    await user.type(screen.getByLabelText('FSSAI / Trade License Number'), '11524001000123');
+    await user.type(screen.getByLabelText('Shop Address'), 'Shop 12, Baner Road');
+    await user.type(screen.getByLabelText('City'), 'Pune');
+    await user.type(screen.getByLabelText('Pincode'), '411001');
     await user.click(screen.getByRole('button', { name: 'Submit Details' }));
 
     expect(screen.getByText('Shop Registration Request Submitted')).toBeInTheDocument();
+    expect(screen.getByText('Ramesh Mart')).toBeInTheDocument();
+    expect(screen.getByText('27ABCDE1234F1Z5')).toBeInTheDocument();
+    loginView.unmount();
   });
 });
 
+function authenticateAdmin() {
+  window.sessionStorage.setItem('freshcart-admin-auth', 'true');
+}
+
+function approveShopkeeper() {
+  window.sessionStorage.setItem(
+    'freshcart-shop-access',
+    JSON.stringify({
+      submittedRequestId: 'req-approved',
+      loggedInShopEmail: 'approved@shop.in',
+      shopRequests: [
+        {
+          id: 'req-approved',
+          owner: 'Approved Shop',
+          email: 'approved@shop.in',
+          status: 'active',
+        },
+      ],
+    })
+  );
+}
+
 describe('Admin Routes & Screens', () => {
+  it.each(['/admin', '/admin/shopkeepers', '/admin/orders'])(
+    'redirects %s to Admin Sign In when not logged in',
+    (protectedPath) => {
+      renderRoute(protectedPath);
+      expect(screen.getByRole('heading', { name: 'Admin Sign In' })).toBeInTheDocument();
+    }
+  );
+
   it.each([
     ['/admin/login', 'Admin Sign In'],
     ['/admin', 'Admin Dashboard'],
@@ -374,24 +425,30 @@ describe('Admin Routes & Screens', () => {
     ['/admin/delivery-assignment', 'Delivery Partner Assignment'],
     ['/admin/margins', 'Margin Configuration'],
     ['/admin/reports', 'Shopkeeper Sales Reports'],
-  ])('renders %s with heading "%s"', (path, heading) => {
+  ])('renders %s with heading "%s" when authenticated', (path, heading) => {
+    authenticateAdmin();
     renderRoute(path);
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
-  it('validates and signs in on AdminLoginPage', async () => {
+  it('validates and signs in on AdminLoginPage with empty default fields', async () => {
     const user = userEvent.setup();
     renderRoute('/admin/login');
 
-    await user.click(screen.getByRole('button', { name: 'Sign In to Admin Panel' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Password must be at least 6 characters');
+    expect(screen.getByLabelText(/Admin Email/)).toHaveValue('');
+    expect(screen.getByLabelText(/Password/)).toHaveValue('');
 
+    await user.click(screen.getByRole('button', { name: 'Sign In to Admin Panel' }));
+    expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(2);
+
+    await user.type(screen.getByLabelText(/Admin Email/), 'admin@freshcart.in');
     await user.type(screen.getByLabelText(/Password/), 'admin123');
     await user.click(screen.getByRole('button', { name: 'Sign In to Admin Panel' }));
     expect(screen.getByRole('heading', { name: 'Admin Dashboard' })).toBeInTheDocument();
   });
 
   it('supports adding, editing, filtering, and removing shopkeepers on ShopkeepersPage', async () => {
+    authenticateAdmin();
     const user = userEvent.setup();
     renderRoute('/admin/shopkeepers');
 
@@ -416,7 +473,45 @@ describe('Admin Routes & Screens', () => {
     expect(screen.queryByText('Metro Supermart')).not.toBeInTheDocument();
   });
 
+  it('allows Admin to switch store state between active, deactive, and pending and enforces /shopkeeper access', async () => {
+    authenticateAdmin();
+    const user = userEvent.setup();
+
+    const adminView = renderRoute('/admin/shopkeepers');
+    const stateSelect = screen.getByLabelText('Store state for Green Valley Mart');
+    expect(stateSelect).toHaveValue('active');
+
+    await user.selectOptions(stateSelect, 'deactive');
+    expect(screen.getByText('Updated Green Valley Mart store state to deactive.')).toBeInTheDocument();
+    expect(stateSelect).toHaveValue('deactive');
+
+    await user.selectOptions(screen.getByLabelText('Filter by Status'), 'deactive');
+    expect(screen.getByText('Green Valley Mart')).toBeInTheDocument();
+    adminView.unmount();
+
+    // Deactivated shopkeeper cannot access /shopkeeper
+    const loginView = renderRoute('/shopkeeper/login');
+    await user.type(screen.getByLabelText(/Shopkeeper Username or Email/), 'ramesh@greenvalleymart.in');
+    await user.type(screen.getByLabelText(/Password/), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign In to Shopkeeper Panel' }));
+    expect(screen.getByRole('heading', { name: 'Shopkeeper Access Restricted' })).toBeInTheDocument();
+    expect(screen.getByText('Store Deactivated')).toBeInTheDocument();
+    loginView.unmount();
+
+    // Switch to pending, then back to active
+    const adminSecond = renderRoute('/admin/shopkeepers');
+    await user.selectOptions(screen.getByLabelText('Store state for Green Valley Mart'), 'pending');
+    expect(screen.getByText('Updated Green Valley Mart store state to pending.')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Store state for Green Valley Mart'), 'active');
+    expect(screen.getByText('Updated Green Valley Mart store state to active.')).toBeInTheDocument();
+    adminSecond.unmount();
+
+    renderRoute('/shopkeeper');
+    expect(screen.getByRole('heading', { name: 'Shopkeeper Dashboard' })).toBeInTheDocument();
+  });
+
   it('supports adding, editing, removing products and resolving requests on MasterProductsPage', async () => {
+    authenticateAdmin();
     const user = userEvent.setup();
     renderRoute('/admin/products');
 
@@ -439,6 +534,7 @@ describe('Admin Routes & Screens', () => {
   });
 
   it('filters shop-wise inventory and resolves low-stock alerts via Restock +10', async () => {
+    authenticateAdmin();
     const user = userEvent.setup();
     renderRoute('/admin/stock');
 
@@ -451,6 +547,7 @@ describe('Admin Routes & Screens', () => {
   });
 
   it('inspects order details, assigns delivery partner, and reassigns orders across Admin dispatch screens', async () => {
+    authenticateAdmin();
     const user = userEvent.setup();
     const first = renderRoute('/admin/orders');
 
@@ -474,6 +571,7 @@ describe('Admin Routes & Screens', () => {
   });
 
   it('validates commission totals and calculates split amounts on MarginsPage', async () => {
+    authenticateAdmin();
     const user = userEvent.setup();
     renderRoute('/admin/margins');
 
@@ -498,6 +596,7 @@ describe('Admin Routes & Screens', () => {
   });
 
   it('filters shopkeeper sales reports by date range and shopkeeper on SalesReportsPage', async () => {
+    authenticateAdmin();
     const user = userEvent.setup();
     renderRoute('/admin/reports');
 
@@ -516,79 +615,197 @@ describe('Admin Routes & Screens', () => {
 });
 
 describe('Shopkeeper Access Gate & Routes', () => {
-  it('blocks /shopkeeper until Admin approves a submitted shop registration request', async () => {
+  it('redirects /shopkeeper to /shopkeeper/login when not logged in and shows Access Restricted for unapproved accounts', async () => {
     const user = userEvent.setup();
-    const locked = renderRoute('/shopkeeper');
-    expect(screen.getByRole('heading', { name: 'Shopkeeper Access Restricted' })).toBeInTheDocument();
-    locked.unmount();
+    const unauth = renderRoute('/shopkeeper');
+    expect(screen.getByRole('heading', { name: 'Shopkeeper Sign In' })).toBeInTheDocument();
+    unauth.unmount();
 
-    const reg = renderRoute('/register-shop');
-    await user.type(screen.getByLabelText('Your Name'), 'Kiran Mart');
+    const unregistered = renderRoute('/shopkeeper/login');
+    expect(screen.getByLabelText(/Shopkeeper Username or Email/)).toHaveValue('');
+    expect(screen.getByLabelText(/Password/)).toHaveValue('');
+    await user.type(screen.getByLabelText(/Shopkeeper Username or Email/), 'unknown@shop.in');
+    await user.type(screen.getByLabelText(/Password/), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign In to Shopkeeper Panel' }));
+
+    expect(screen.getByRole('heading', { name: 'Shopkeeper Access Restricted' })).toBeInTheDocument();
+    expect(screen.getByText('Shop Registration Required')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Register Your Shop' })).toHaveAttribute('href', '/register-shop');
+    expect(screen.getByRole('link', { name: 'Back to Storefront' })).toHaveAttribute('href', '/');
+    unregistered.unmount();
+  });
+
+  it('delivers username and password in Notifications after Admin approval and unlocks /shopkeeper on login', async () => {
+    const user = userEvent.setup();
+
+    // 1. User logs in before registering shop
+    const custLogin = renderRoute('/login?redirect=/register-shop');
+    await user.type(screen.getByLabelText('Email'), 'kiran.owner@freshcart.in');
+    await user.type(screen.getByLabelText('Password'), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    // 2. Submit shop registration
+    await user.type(screen.getByLabelText('Your Name'), 'Kiran Owner');
+    await user.type(screen.getByLabelText('Shop Name'), 'Kiran Mart');
     await user.type(screen.getByLabelText('Mobile Number'), '9876500001');
     await user.type(screen.getByLabelText('Email'), 'kiran@mart.in');
-    await user.type(screen.getByLabelText('Location'), 'Pune');
+    await user.type(screen.getByLabelText('GST Number'), '27ABCDE1234F1Z5');
+    await user.type(screen.getByLabelText('Shop Address'), 'MG Road');
+    await user.type(screen.getByLabelText('City'), 'Pune');
+    await user.type(screen.getByLabelText('Pincode'), '411001');
     await user.click(screen.getByRole('button', { name: 'Submit Details' }));
-    reg.unmount();
+    custLogin.unmount();
 
+    // 3. Attempt shopkeeper login before Admin approval -> Restricted
+    const pendingLogin = renderRoute('/shopkeeper/login');
+    await user.type(screen.getByLabelText(/Shopkeeper Username or Email/), 'kiran@mart.in');
+    await user.type(screen.getByLabelText(/Password/), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign In to Shopkeeper Panel' }));
+    expect(screen.getByRole('heading', { name: 'Shopkeeper Access Restricted' })).toBeInTheDocument();
+    expect(screen.getByText('Waiting for Admin Approval')).toBeInTheDocument();
+    pendingLogin.unmount();
+
+    // 4. Admin approves request -> generates username & password notification
+    authenticateAdmin();
     const admin = renderRoute('/admin/shopkeepers');
     const approveButtons = screen.getAllByRole('button', { name: 'Approve' });
     await user.click(approveButtons[0]);
     admin.unmount();
 
-    renderRoute('/shopkeeper');
+    // 5. Logged-in user checks /notifications and reads generated credentials
+    const notifView = renderRoute('/notifications');
+    expect(screen.getByText('Shop Approved — Kiran Mart')).toBeInTheDocument();
+    const usernameValue = screen.getByText(/^shop_kiranowner_/).textContent;
+    const passwordValue = screen.getByText(/^Fresh@/).textContent;
+    notifView.unmount();
+
+    // 6. Wrong password is rejected; generated username + password unlocks /shopkeeper
+    const skLogin = renderRoute('/shopkeeper/login');
+    await user.type(screen.getByLabelText(/Shopkeeper Username or Email/), usernameValue);
+    await user.type(screen.getByLabelText(/Password/), 'wrongpass');
+    await user.click(screen.getByRole('button', { name: 'Sign In to Shopkeeper Panel' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Invalid password');
+
+    await user.clear(screen.getByLabelText(/Password/));
+    await user.type(screen.getByLabelText(/Password/), passwordValue);
+    await user.click(screen.getByRole('button', { name: 'Sign In to Shopkeeper Panel' }));
     expect(screen.getByRole('heading', { name: 'Shopkeeper Dashboard' })).toBeInTheDocument();
   });
 
   it.each([
     ['/shopkeeper', 'Shopkeeper Dashboard'],
     ['/shopkeeper/onboarding', 'Shop Registration & Documents'],
+    ['/shopkeeper/profile', 'Shop Profile'],
+    ['/shopkeeper/product-requests', 'Product Requests'],
     ['/shopkeeper/catalog', 'Common Product Catalog'],
+    ['/shopkeeper/my-products', 'My Products'],
+    ['/shopkeeper/pricing', 'Price & Discount Management'],
     ['/shopkeeper/inventory', 'Inventory & Pricing'],
     ['/shopkeeper/orders', 'Shop Orders'],
+    ['/shopkeeper/packing', 'Order Packing'],
     ['/shopkeeper/reports', 'Sales & Order Reports'],
   ])('renders %s with heading "%s" once approved by Admin', (path, heading) => {
-    window.sessionStorage.setItem(
-      'freshcart-shop-access',
-      JSON.stringify({
-        submittedRequestId: 'req-approved',
-        shopRequests: [{ id: 'req-approved', owner: 'Approved Shop', status: 'active' }],
-      })
-    );
+    approveShopkeeper();
     renderRoute(path);
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
-  it('includes KYC document upload field on ShopRegistrationPage once approved', () => {
-    window.sessionStorage.setItem(
-      'freshcart-shop-access',
-      JSON.stringify({
-        submittedRequestId: 'req-approved',
-        shopRequests: [{ id: 'req-approved', owner: 'Approved Shop', status: 'active' }],
-      })
-    );
+  it('registers shop with GST, photo, and document upload on ShopRegistrationPage', async () => {
+    approveShopkeeper();
+    const user = userEvent.setup();
     renderRoute('/shopkeeper/onboarding');
-    const fileInput = screen.getByLabelText('Business Document (PDF/Image)');
-    expect(fileInput).toHaveAttribute('type', 'file');
+
+    expect(screen.getByLabelText('Shop Photo')).toHaveAttribute('type', 'file');
+    expect(screen.getByLabelText('Business Document (PDF/Image)')).toHaveAttribute('type', 'file');
+
+    await user.clear(screen.getByLabelText(/GST Number/));
+    await user.type(screen.getByLabelText(/GST Number/), 'INVALID');
+    await user.click(screen.getByRole('button', { name: 'Submit Registration' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid 15-character GST number');
+
+    await user.clear(screen.getByLabelText(/GST Number/));
+    await user.type(screen.getByLabelText(/GST Number/), '27ABCDE1234F1Z5');
+    await user.click(screen.getByRole('button', { name: 'Submit Registration' }));
+    expect(screen.getByText('Shop Registration Submitted')).toBeInTheDocument();
   });
 
-  it('renders populated validation entries in Shopkeeper tables once approved', () => {
-    window.sessionStorage.setItem(
-      'freshcart-shop-access',
-      JSON.stringify({
-        submittedRequestId: 'req-approved',
-        shopRequests: [{ id: 'req-approved', owner: 'Approved Shop', status: 'active' }],
-      })
-    );
-    const first = renderRoute('/shopkeeper/catalog');
-    expect(screen.getByText('Organic Farm Milk')).toBeInTheDocument();
-    first.unmount();
+  it('submits product requests and accepts common products into My Products', async () => {
+    approveShopkeeper();
+    const user = userEvent.setup();
+    const reqView = renderRoute('/shopkeeper/product-requests');
 
-    const second = renderRoute('/shopkeeper/inventory');
-    expect(screen.getByText('Basmati Rice Premium')).toBeInTheDocument();
-    second.unmount();
+    await user.type(screen.getByLabelText(/Product Name/), 'A2 Desi Ghee');
+    await user.type(screen.getByLabelText(/Unit \/ Weight/), '500 ml');
+    await user.type(screen.getByLabelText(/Proposed MRP/), '650');
+    await user.click(screen.getByRole('button', { name: 'Submit Product Request' }));
+    expect(screen.getByText('A2 Desi Ghee')).toBeInTheDocument();
+    reqView.unmount();
 
+    const catView = renderRoute('/shopkeeper/catalog');
+    const acceptBtns = screen.getAllByRole('button', { name: 'Accept to Store' });
+    await user.click(acceptBtns[0]);
+    expect(screen.getByText(/Added .* to My Products/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'My Products' }));
+    expect(screen.getByText('Assam Masala Tea')).toBeInTheDocument();
+    catView.unmount();
+  });
+
+  it('validates price/discount updates and prevents negative stock in Inventory', async () => {
+    approveShopkeeper();
+    const user = userEvent.setup();
+    const priceView = renderRoute('/shopkeeper/pricing');
+
+    const updateBtns = screen.getAllByRole('button', { name: 'Update Price & Discount' });
+    await user.click(updateBtns[0]);
+    await user.clear(screen.getByLabelText(/Selling Price/));
+    await user.type(screen.getByLabelText(/Selling Price/), '999');
+    await user.click(screen.getByRole('button', { name: 'Save Pricing' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('cannot exceed MRP');
+
+    await user.clear(screen.getByLabelText(/Selling Price/));
+    await user.type(screen.getByLabelText(/Selling Price/), '60');
+    await user.click(screen.getByRole('button', { name: 'Save Pricing' }));
+    expect(screen.getByText(/Updated price and discount/)).toBeInTheDocument();
+    priceView.unmount();
+
+    renderRoute('/shopkeeper/inventory');
+    const editStockBtns = screen.getAllByRole('button', { name: 'Edit Stock' });
+    await user.click(editStockBtns[0]);
+    await user.clear(screen.getByLabelText(/Available Stock Quantity/));
+    await user.type(screen.getByLabelText(/Available Stock Quantity/), '-5');
+    await user.click(screen.getByRole('button', { name: 'Save Inventory' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Stock cannot be negative');
+  });
+
+  it('reserves stock on Accept, blocks insufficient-stock order without negative inventory, and supports packing & reports', async () => {
+    approveShopkeeper();
+    const user = userEvent.setup();
+    const ordersView = renderRoute('/shopkeeper/orders');
+
+    // Accept ORD-1041 (sufficient stock)
+    const acceptBtns = screen.getAllByRole('button', { name: 'Accept' });
+    await user.click(acceptBtns[0]);
+    expect(screen.getByText(/Accepted ORD-1041 and reserved stock/)).toBeInTheDocument();
+
+    // Attempt to accept ORD-1043 (needs 5 Apples, only 3 available -> blocked)
+    await user.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('insufficient stock for Fresh Shimla Apples');
+    ordersView.unmount();
+
+    // Pack accepted order on OrderPackingPage
+    const packView = renderRoute('/shopkeeper/packing');
+    const markPackedBtns = screen.getAllByRole('button', { name: 'Mark as Packed' });
+    await user.click(markPackedBtns[0]);
+    expect(screen.getByText(/packed and ready for delivery pickup/)).toBeInTheDocument();
+    packView.unmount();
+
+    // Filter sales reports by date
     renderRoute('/shopkeeper/reports');
-    expect(screen.getByText('2026-12-11')).toBeInTheDocument();
+    expect(screen.getByText('₹22,760')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('From'), '2026-12-11');
+    await user.type(screen.getByLabelText('To'), '2026-12-11');
+    expect(screen.getAllByText('₹7,420').length).toBeGreaterThanOrEqual(1);
   });
 });
 

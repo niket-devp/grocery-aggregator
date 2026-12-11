@@ -160,6 +160,7 @@ describe('Display & Feedback Components', () => {
     render(
       <div>
         <StatusBadge status="delivered" />
+        <StatusBadge status="deactive" />
         <StatusBadge status="low_stock" />
         <StatusBadge status="rejected" />
         <StatusBadge status="return_requested" />
@@ -170,6 +171,7 @@ describe('Display & Feedback Components', () => {
     );
 
     expect(screen.getByText('delivered')).toHaveClass('badge', 'badge-success');
+    expect(screen.getByText('deactive')).toHaveClass('badge', 'badge-danger');
     expect(screen.getByText('low stock')).toHaveClass('badge', 'badge-warning');
     expect(screen.getByText('rejected')).toHaveClass('badge', 'badge-danger');
     expect(screen.getByText('return requested')).toHaveClass('badge', 'badge-warning');
