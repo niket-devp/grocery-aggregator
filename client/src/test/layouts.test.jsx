@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import DashboardShell from '../components/layout/DashboardShell';
+import CustomerLayout from '../layouts/CustomerLayout';
+import AdminLayout from '../layouts/AdminLayout';
+import ShopkeeperLayout from '../layouts/ShopkeeperLayout';
+import DeliveryLayout from '../layouts/DeliveryLayout';
+import { ROLES, ROLE_LINKS } from '../constants/roles';
+
+function renderWithLayout(initialPath, LayoutComponent) {
+  return render(
+    <MemoryRouter initialEntries={[initialPath]}>
+      <Routes>
+        <Route path="/*" element={<LayoutComponent />}>
+          <Route path="*" element={<div>Outlet Content</div>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+describe('Role Layouts & Responsive Shell', () => {
+  it('renders CustomerLayout with storefront navigation, auth actions, and footer links', () => {
+    renderWithLayout('/', CustomerLayout);
+
+    expect(screen.getByText('FreshCart')).toBeInTheDocument();
+    expect(screen.getByText('10-min Delivery')).toBeInTheDocument();
+
+    ROLE_LINKS[ROLES.CUSTOMER].forEach((link) => {
+      expect(screen.getByRole('link', { name: link.label })).toHaveAttribute('href', link.to);
+    });
+
+    expect(screen.getByRole('link', { name: 'Login' })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute('href', '/register');
+    expect(screen.getByRole('link', { name: 'Shopkeeper Portal' })).toHaveAttribute('href', '/shopkeeper');
+    expect(screen.getByRole('link', { name: 'Delivery Portal' })).toHaveAttribute('href', '/delivery');
+    expect(screen.getByRole('link', { name: 'Admin Portal' })).toHaveAttribute('href', '/admin');
+    expect(screen.getByText('Outlet Content')).toBeInTheDocument();
+  });
+
+  it('renders AdminLayout with all admin links and low-stock alert badge', () => {
+    renderWithLayout('/admin', AdminLayout);
+
+    expect(screen.getAllByText('FreshCart Admin').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Admin')).toBeInTheDocument();
+    expect(screen.getByText('Low-Stock Alerts: 0')).toBeInTheDocument();
+
+    ROLE_LINKS[ROLES.ADMIN].forEach((link) => {
+      expect(screen.getByRole('link', { name: link.label })).toHaveAttribute('href', link.to);
+    });
+  });
+
+  it('renders ShopkeeperLayout with all shopkeeper links and store status badge', () => {
+    renderWithLayout('/shopkeeper', ShopkeeperLayout);
+
+    expect(screen.getAllByText('Shopkeeper Hub').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Shopkeeper')).toBeInTheDocument();
+    expect(screen.getByText('Store Status: Active')).toBeInTheDocument();
+
+    ROLE_LINKS[ROLES.SHOPKEEPER].forEach((link) => {
+      expect(screen.getByRole('link', { name: link.label })).toHaveAttribute('href', link.to);
+    });
+  });
+
+  it('renders DeliveryLayout with all delivery links and availability badge', () => {
+    renderWithLayout('/delivery', DeliveryLayout);
+
+    expect(screen.getAllByText('Delivery Partner').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Delivery')).toBeInTheDocument();
+    expect(screen.getByText('Status: Available')).toBeInTheDocument();
+
+    ROLE_LINKS[ROLES.DELIVERY].forEach((link) => {
+      expect(screen.getByRole('link', { name: link.label })).toHaveAttribute('href', link.to);
+    });
+  });
+
+  it('toggles mobile navigation drawer open and closed in DashboardShell', async () => {
+    const user = userEvent.setup();
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <Routes>
+          <Route
+            path="/admin"
+            element={
+              <DashboardShell
+                portalName="Test Portal"
+                roleLabel="Tester"
+                links={[{ label: 'Home', to: '/admin' }]}
+              />
+            }
+          >
+            <Route index element={<div>Portal Body</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const sidebar = container.querySelector('.portal-sidebar');
+    const backdrop = container.querySelector('.portal-backdrop');
+    const menuBtn = screen.getByRole('button', { name: 'Toggle navigation menu' });
+
+    expect(sidebar).not.toHaveClass('open');
+    await user.click(menuBtn);
+    expect(sidebar).toHaveClass('open');
+    expect(backdrop).toHaveClass('open');
+
+    await user.click(backdrop);
+    expect(sidebar).not.toHaveClass('open');
+  });
+});
