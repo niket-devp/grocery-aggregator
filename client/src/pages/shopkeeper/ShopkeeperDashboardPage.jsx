@@ -1,28 +1,87 @@
+import { Link } from 'react-router-dom';
 import PageHeader from '../../components/common/PageHeader';
 import StatCard from '../../components/common/StatCard';
 import Card from '../../components/common/Card';
+import BarChart from '../../components/common/BarChart';
+import Notification from '../../components/common/Notification';
+import Button from '../../components/common/Button';
+import { useShopkeeper } from '../../context/ShopkeeperContext';
 
 function ShopkeeperDashboardPage() {
+  const { myProducts, orders, salesHistory, shopProfile } = useShopkeeper();
+
+  const incomingCount = orders.filter((o) => o.status === 'placed').length;
+  const toPackCount = orders.filter((o) => o.status === 'accepted').length;
+  const lowStockItems = myProducts.filter((p) => p.stock <= p.threshold);
+  const totalRevenue = salesHistory.reduce((sum, row) => sum + row.revenue, 0);
+
+  const chartData = [...salesHistory]
+    .reverse()
+    .map((entry) => ({
+      label: entry.date,
+      value: entry.revenue,
+      color: 'var(--color-shopkeeper)',
+    }));
+
   return (
     <div className="stack-lg">
       <PageHeader
         title="Shopkeeper Dashboard"
-        subtitle="Monitor incoming customer orders, inventory status, and daily sales."
+        subtitle={`${shopProfile.shopName} • Monitor incoming orders, packing queue, stock alerts, and revenue.`}
+        actions={
+          <div className="row-wrap">
+            <Link to="/shopkeeper/orders">
+              <Button variant="outline" size="sm">
+                Order Queue
+              </Button>
+            </Link>
+            <Link to="/shopkeeper/packing">
+              <Button size="sm">Pack Orders</Button>
+            </Link>
+          </div>
+        }
       />
 
       <div className="grid grid-4">
-        <StatCard label="Incoming Orders" value="0" hint="Awaiting accept / reject" />
-        <StatCard label="Orders to Pack" value="0" hint="Accepted orders" />
-        <StatCard label="Active Products" value="0" hint="Accepted from catalog" />
-        <StatCard label="Today's Revenue" value="₹0" hint="Completed orders" />
+        <StatCard label="Incoming Orders" value={`${incomingCount}`} hint="Awaiting accept / reject" />
+        <StatCard label="Orders to Pack" value={`${toPackCount}`} hint="Accepted orders" />
+        <StatCard label="Active Products" value={`${myProducts.length}`} hint={`${lowStockItems.length} low-stock`} />
+        <StatCard label="Recent Revenue" value={`₹${totalRevenue.toLocaleString('en-IN')}`} hint="Last 3 days" />
       </div>
 
-      <Card
-        title="Quick Actions"
-        subtitle="Use the sidebar to manage your shop registration, catalog permissions, prices, inventory, and orders."
-      >
-        <p className="text-muted">Ready for shopkeeper API endpoints.</p>
-      </Card>
+      <div className="grid grid-2">
+        <Card title="Daily Sales Revenue" subtitle="Store revenue trend across recent days.">
+          <BarChart
+            data={chartData}
+            valueFormatter={(v) => `₹${v.toLocaleString('en-IN')}`}
+            ariaLabel="Shopkeeper daily revenue chart"
+          />
+        </Card>
+
+        <Card title="Low-Stock Warnings" subtitle="Items at or below minimum threshold.">
+          {lowStockItems.length > 0 ? (
+            <div className="stack-sm">
+              {lowStockItems.map((item) => (
+                <Notification
+                  key={item.id}
+                  variant={item.stock <= 0 ? 'danger' : 'warning'}
+                  title={item.name}
+                  message={`Only ${item.stock} units left (min ${item.threshold}).`}
+                  action={
+                    <Link to="/shopkeeper/inventory">
+                      <Button size="sm" variant="secondary">
+                        Restock
+                      </Button>
+                    </Link>
+                  }
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="text-muted">All store items are well stocked.</p>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,213 @@
+{
+  "shopProfile": {
+    "shopName": "Green Valley Mart",
+    "ownerName": "Ramesh Patel",
+    "phone": "+91 98220 11223",
+    "email": "ramesh@greenvalleymart.in",
+    "gstNumber": "27ABCDE1234F1Z5",
+    "address": "Shop 12, Baner High Street",
+    "city": "Pune",
+    "pincode": "411001",
+    "operatingHours": "07:00 AM - 11:00 PM",
+    "photoName": "storefront.jpg",
+    "documentName": "fssai-license.pdf",
+    "verificationStatus": "approved",
+    "availability": "active"
+  },
+  "commonCatalog": [
+    {
+      "id": "cat-1",
+      "name": "Organic Farm Milk",
+      "category": "Dairy & Bakery",
+      "unit": "1 L",
+      "mrp": 72
+    },
+    {
+      "id": "cat-2",
+      "name": "Fresh Shimla Apples",
+      "category": "Fruits & Veg",
+      "unit": "1 kg",
+      "mrp": 180
+    },
+    {
+      "id": "cat-3",
+      "name": "Basmati Rice Premium",
+      "category": "Staples & Grains",
+      "unit": "5 kg",
+      "mrp": 560
+    },
+    {
+      "id": "cat-4",
+      "name": "Assam Masala Tea",
+      "category": "Beverages",
+      "unit": "250 g",
+      "mrp": 160
+    },
+    {
+      "id": "cat-5",
+      "name": "Organic Baby Spinach",
+      "category": "Fruits & Veg",
+      "unit": "250 g",
+      "mrp": 45
+    },
+    {
+      "id": "cat-6",
+      "name": "Cold Pressed Mustard Oil",
+      "category": "Staples & Grains",
+      "unit": "1 L",
+      "mrp": 210
+    }
+  ],
+  "myProducts": [
+    {
+      "id": "sp-1",
+      "catalogId": "cat-1",
+      "name": "Organic Farm Milk",
+      "category": "Dairy & Bakery",
+      "unit": "1 L",
+      "mrp": 72,
+      "sellingPrice": 64,
+      "discountPercent": 11,
+      "stock": 24,
+      "reservedStock": 1,
+      "threshold": 8,
+      "active": true
+    },
+    {
+      "id": "sp-2",
+      "catalogId": "cat-2",
+      "name": "Fresh Shimla Apples",
+      "category": "Fruits & Veg",
+      "unit": "1 kg",
+      "mrp": 180,
+      "sellingPrice": 149,
+      "discountPercent": 17,
+      "stock": 3,
+      "reservedStock": 0,
+      "threshold": 5,
+      "active": true
+    },
+    {
+      "id": "sp-3",
+      "catalogId": "cat-3",
+      "name": "Basmati Rice Premium",
+      "category": "Staples & Grains",
+      "unit": "5 kg",
+      "mrp": 560,
+      "sellingPrice": 499,
+      "discountPercent": 11,
+      "stock": 15,
+      "reservedStock": 1,
+      "threshold": 5,
+      "active": true
+    }
+  ],
+  "productRequests": [
+    {
+      "id": "sreq-1",
+      "productName": "Cold Pressed Orange Juice",
+      "category": "Beverages",
+      "unit": "500 ml",
+      "proposedMrp": 110,
+      "notes": "High local morning demand",
+      "status": "pending",
+      "submittedAt": "2026-12-10"
+    },
+    {
+      "id": "sreq-2",
+      "productName": "Alphonso Mangoes",
+      "category": "Fruits & Veg",
+      "unit": "1 kg",
+      "proposedMrp": 450,
+      "notes": "Seasonal Ratnagiri stock",
+      "status": "approved",
+      "submittedAt": "2026-12-08"
+    }
+  ],
+  "shopOrders": [
+    {
+      "id": "ORD-1041",
+      "date": "2026-12-11",
+      "customer": "Ananya Deshmukh",
+      "address": "Flat 201, Kothrud, Pune",
+      "items": [
+        { "productId": "sp-1", "name": "Organic Farm Milk", "quantity": 2, "price": 64 },
+        { "productId": "sp-3", "name": "Basmati Rice Premium", "quantity": 1, "price": 499 }
+      ],
+      "total": 627,
+      "status": "placed",
+      "stockDeducted": false
+    },
+    {
+      "id": "ORD-1043",
+      "date": "2026-12-11",
+      "customer": "Priya Nair",
+      "address": "12 Baner Road, Pune",
+      "items": [
+        { "productId": "sp-2", "name": "Fresh Shimla Apples", "quantity": 5, "price": 149 }
+      ],
+      "total": 745,
+      "status": "placed",
+      "stockDeducted": false
+    },
+    {
+      "id": "ORD-1040",
+      "date": "2026-12-11",
+      "customer": "Karan Mehta",
+      "address": "14 FC Road, Pune",
+      "items": [
+        { "productId": "sp-1", "name": "Organic Farm Milk", "quantity": 1, "price": 64 }
+      ],
+      "total": 64,
+      "status": "accepted",
+      "stockDeducted": true
+    },
+    {
+      "id": "ORD-1039",
+      "date": "2026-12-10",
+      "customer": "Meera Iyer",
+      "address": "18 MG Road, Camp, Pune",
+      "items": [
+        { "productId": "sp-3", "name": "Basmati Rice Premium", "quantity": 1, "price": 499 }
+      ],
+      "total": 499,
+      "status": "packed",
+      "stockDeducted": true
+    },
+    {
+      "id": "ORD-1035",
+      "date": "2026-12-09",
+      "customer": "Aarav Sharma",
+      "address": "Flat 402, Baner Residency, Pune",
+      "items": [
+        { "productId": "sp-2", "name": "Fresh Shimla Apples", "quantity": 1, "price": 149 }
+      ],
+      "total": 149,
+      "status": "delivered",
+      "stockDeducted": true
+    }
+  ],
+  "salesHistory": [
+    {
+      "id": "shr-1",
+      "date": "2026-12-11",
+      "orders": 14,
+      "revenue": 7420,
+      "topItem": "Organic Farm Milk"
+    },
+    {
+      "id": "shr-2",
+      "date": "2026-12-10",
+      "orders": 19,
+      "revenue": 9850,
+      "topItem": "Basmati Rice Premium"
+    },
+    {
+      "id": "shr-3",
+      "date": "2026-12-09",
+      "orders": 11,
+      "revenue": 5490,
+      "topItem": "Fresh Shimla Apples"
+    }
+  ]
+}

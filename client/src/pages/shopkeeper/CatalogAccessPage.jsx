@@ -1,42 +1,112 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import PageHeader from '../../components/common/PageHeader';
+import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
-import { MOCK_SHOPKEEPER_CATALOG } from '../../data/mockData';
-
-const CATALOG_COLUMNS = [
-  { key: 'name', header: 'Product', sortable: true },
-  { key: 'category', header: 'Category' },
-  { key: 'mrp', header: 'MRP (₹)', align: 'right' },
-  {
-    key: 'access',
-    header: 'Permission',
-    render: (row) => <StatusBadge status={row.access} />,
-  },
-  {
-    key: 'action',
-    header: 'Action',
-    align: 'right',
-    render: (row) => (
-      <Button size="sm" variant="outline">
-        {row.access === 'approved' ? 'Accept to Store' : 'Request Permission'}
-      </Button>
-    ),
-  },
-];
+import SearchBar from '../../components/common/SearchBar';
+import Notification from '../../components/common/Notification';
+import { useShopkeeper } from '../../context/ShopkeeperContext';
 
 function CatalogAccessPage() {
+  const { commonCatalog, myProducts, acceptCatalogProduct } = useShopkeeper();
+  const [search, setSearch] = useState('');
+  const [feedback, setFeedback] = useState(null);
+
+  const acceptedIds = useMemo(
+    () => new Set(myProducts.map((item) => item.catalogId)),
+    [myProducts]
+  );
+
+  const filteredCatalog = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return commonCatalog.filter(
+      (item) =>
+        !q ||
+        item.name.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q)
+    );
+  }, [commonCatalog, search]);
+
+  const handleAccept = (item) => {
+    const res = acceptCatalogProduct(item);
+    if (res.ok) {
+      setFeedback({ variant: 'success', text: `Added ${item.name} to My Products.` });
+    } else {
+      setFeedback({ variant: 'warning', text: res.error });
+    }
+  };
+
+  const columns = [
+    { key: 'name', header: 'Product', sortable: true },
+    { key: 'category', header: 'Category' },
+    { key: 'unit', header: 'Unit' },
+    { key: 'mrp', header: 'MRP (₹)', align: 'right' },
+    {
+      key: 'accepted',
+      header: 'Store Status',
+      render: (row) =>
+        acceptedIds.has(row.id) ? (
+          <StatusBadge status="active">Accepted</StatusBadge>
+        ) : (
+          <StatusBadge variant="neutral">Available</StatusBadge>
+        ),
+    },
+    {
+      key: 'action',
+      header: 'Action',
+      align: 'right',
+      render: (row) =>
+        acceptedIds.has(row.id) ? (
+          <Link to="/shopkeeper/my-products">
+            <Button size="sm" variant="secondary">
+              View in Store
+            </Button>
+          </Link>
+        ) : (
+          <Button size="sm" variant="outline" onClick={() => handleAccept(row)}>
+            Accept to Store
+          </Button>
+        ),
+    },
+  ];
+
   return (
     <div className="stack-lg">
       <PageHeader
         title="Common Product Catalog"
-        subtitle="Accept products from Admin's common list or request permission to sell restricted items."
-        actions={<Button variant="outline">Request Selling Permission</Button>}
+        subtitle="Browse products approved by Admin and accept them into your store."
+        actions={
+          <Link to="/shopkeeper/product-requests">
+            <Button variant="outline">Request New Product</Button>
+          </Link>
+        }
       />
 
+      {feedback && (
+        <Notification
+          variant={feedback.variant}
+          message={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
+      )}
+
+      <Card>
+        <div className="field">
+          <span className="field-label">Search Admin Catalog</span>
+          <SearchBar
+            value={search}
+            onChange={setSearch}
+            ariaLabel="Search common catalog"
+            placeholder="Search by name or category..."
+          />
+        </div>
+      </Card>
+
       <DataTable
-        columns={CATALOG_COLUMNS}
-        data={MOCK_SHOPKEEPER_CATALOG}
+        columns={columns}
+        data={filteredCatalog}
         ariaLabel="Shopkeeper catalog access"
       />
     </div>
