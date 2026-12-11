@@ -2,32 +2,34 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
-import Dropdown from '../../components/common/Dropdown';
 import Button from '../../components/common/Button';
-import { ROLES } from '../../constants/roles';
+import { useCustomer } from '../../context/CustomerContext';
 import './AuthPages.css';
-
-const ROLE_DEFAULT_ROUTES = {
-  [ROLES.CUSTOMER]: '/',
-  [ROLES.ADMIN]: '/admin',
-  [ROLES.SHOPKEEPER]: '/shopkeeper',
-  [ROLES.DELIVERY]: '/delivery',
-};
-
-const ROLE_OPTIONS = [
-  { label: 'Customer', value: ROLES.CUSTOMER },
-  { label: 'Shopkeeper', value: ROLES.SHOPKEEPER },
-  { label: 'Delivery Partner', value: ROLES.DELIVERY },
-  { label: 'Admin', value: ROLES.ADMIN },
-];
 
 function LoginPage() {
   const navigate = useNavigate();
-  const [role, setRole] = useState(ROLES.CUSTOMER);
+  const { loginCustomer } = useCustomer();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState({});
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    navigate(ROLE_DEFAULT_ROUTES[role]);
+    const nextErrors = {};
+    if (!email.trim() || !email.includes('@')) {
+      nextErrors.email = 'Enter a valid email address';
+    }
+    if (password.trim().length < 6) {
+      nextErrors.password = 'Password must be at least 6 characters';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    setErrors({});
+    loginCustomer({ email: email.trim() });
+    navigate('/');
   };
 
   return (
@@ -35,14 +37,17 @@ function LoginPage() {
       <Card
         className="auth-card"
         title="Sign In"
-        subtitle="Select a role to preview its portal until backend auth is connected."
+        subtitle="Sign in to browse nearby groceries, manage your cart, and track orders."
       >
-        <form className="stack-md" onSubmit={handleSubmit}>
+        <form className="stack-md" onSubmit={handleSubmit} noValidate>
           <Input
             id="login-email"
             label="Email"
             type="email"
-            placeholder="niket@example.com"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            error={errors.email}
             required
           />
           <Input
@@ -50,17 +55,13 @@ function LoginPage() {
             label="Password"
             type="password"
             placeholder="Enter password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            error={errors.password}
             required
           />
-          <Dropdown
-            id="login-role"
-            label="Portal Role (Preview)"
-            options={ROLE_OPTIONS}
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-          />
           <Button type="submit" fullWidth>
-            Continue to Portal
+            Sign In
           </Button>
         </form>
 
@@ -69,7 +70,7 @@ function LoginPage() {
             New customer? <Link to="/register">Create an account</Link>
           </span>
           <span className="text-muted">
-            Want to sell groceries? <Link to="/shopkeeper/onboarding">Register your shop</Link>
+            Want to sell groceries? <Link to="/register-shop">Register your shop</Link>
           </span>
         </div>
       </Card>

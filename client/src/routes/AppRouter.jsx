@@ -3,14 +3,24 @@ import CustomerLayout from '../layouts/CustomerLayout';
 import AdminLayout from '../layouts/AdminLayout';
 import ShopkeeperLayout from '../layouts/ShopkeeperLayout';
 import DeliveryLayout from '../layouts/DeliveryLayout';
+import { ShopAccessProvider } from '../context/ShopAccessContext';
+import ShopAccessGuard from './ShopAccessGuard';
 
 import LoginPage from '../pages/auth/LoginPage';
 import RegisterPage from '../pages/auth/RegisterPage';
+import RegisterShopPage from '../pages/auth/RegisterShopPage';
 
 import HomePage from '../pages/customer/HomePage';
+import CategoriesPage from '../pages/customer/CategoriesPage';
 import ProductsPage from '../pages/customer/ProductsPage';
+import ProductDetailsPage from '../pages/customer/ProductDetailsPage';
 import CartPage from '../pages/customer/CartPage';
+import CheckoutPage from '../pages/customer/CheckoutPage';
+import OrderConfirmationPage from '../pages/customer/OrderConfirmationPage';
 import OrdersPage from '../pages/customer/OrdersPage';
+import OrderDetailsPage from '../pages/customer/OrderDetailsPage';
+import ProfilePage from '../pages/customer/ProfilePage';
+import ProductRatingsPage from '../pages/customer/ProductRatingsPage';
 
 import AdminDashboardPage from '../pages/admin/AdminDashboardPage';
 import ShopkeepersPage from '../pages/admin/ShopkeepersPage';
@@ -36,48 +46,60 @@ import NotFoundPage from '../pages/NotFoundPage';
 
 function AppRouter() {
   return (
-    <Routes>
-      {/* Customer Storefront & Auth Routes */}
-      <Route element={<CustomerLayout />}>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/products" element={<ProductsPage />} />
-        <Route path="/cart" element={<CartPage />} />
-        <Route path="/orders" element={<OrdersPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-      </Route>
+    <ShopAccessProvider>
+      <Routes>
+        {/* Customer Storefront & Auth Routes */}
+        <Route element={<CustomerLayout />}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/categories" element={<CategoriesPage />} />
+          <Route path="/products" element={<ProductsPage />} />
+          <Route path="/products/:productId" element={<ProductDetailsPage />} />
+          <Route path="/cart" element={<CartPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/order-confirmation/:orderId" element={<OrderConfirmationPage />} />
+          <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/orders/:orderId" element={<OrderDetailsPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/ratings" element={<ProductRatingsPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/register-shop" element={<RegisterShopPage />} />
+        </Route>
 
-      {/* Admin Portal Routes */}
-      <Route path="/admin" element={<AdminLayout />}>
-        <Route index element={<AdminDashboardPage />} />
-        <Route path="shopkeepers" element={<ShopkeepersPage />} />
-        <Route path="products" element={<MasterProductsPage />} />
-        <Route path="stock" element={<StockMonitorPage />} />
-        <Route path="orders" element={<OrderDispatchPage />} />
-        <Route path="margins" element={<MarginsPage />} />
-        <Route path="reports" element={<SalesReportsPage />} />
-      </Route>
+        {/* Admin Portal Routes */}
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<AdminDashboardPage />} />
+          <Route path="shopkeepers" element={<ShopkeepersPage />} />
+          <Route path="products" element={<MasterProductsPage />} />
+          <Route path="stock" element={<StockMonitorPage />} />
+          <Route path="orders" element={<OrderDispatchPage />} />
+          <Route path="margins" element={<MarginsPage />} />
+          <Route path="reports" element={<SalesReportsPage />} />
+        </Route>
 
-      {/* Shopkeeper Portal Routes */}
-      <Route path="/shopkeeper" element={<ShopkeeperLayout />}>
-        <Route index element={<ShopkeeperDashboardPage />} />
-        <Route path="onboarding" element={<ShopRegistrationPage />} />
-        <Route path="catalog" element={<CatalogAccessPage />} />
-        <Route path="inventory" element={<InventoryPricingPage />} />
-        <Route path="orders" element={<ShopOrdersPage />} />
-        <Route path="reports" element={<ShopReportsPage />} />
-      </Route>
+        {/* Shopkeeper Portal Routes (Locked until Admin approves request) */}
+        <Route path="/shopkeeper" element={<ShopAccessGuard />}>
+          <Route element={<ShopkeeperLayout />}>
+            <Route index element={<ShopkeeperDashboardPage />} />
+            <Route path="onboarding" element={<ShopRegistrationPage />} />
+            <Route path="catalog" element={<CatalogAccessPage />} />
+            <Route path="inventory" element={<InventoryPricingPage />} />
+            <Route path="orders" element={<ShopOrdersPage />} />
+            <Route path="reports" element={<ShopReportsPage />} />
+          </Route>
+        </Route>
 
-      {/* Delivery Partner Portal Routes */}
-      <Route path="/delivery" element={<DeliveryLayout />}>
-        <Route index element={<DeliveryDashboardPage />} />
-        <Route path="orders" element={<AssignedOrdersPage />} />
-        <Route path="earnings" element={<CompletedEarningsPage />} />
-        <Route path="profile" element={<DeliveryProfilePage />} />
-      </Route>
+        {/* Delivery Partner Portal Routes */}
+        <Route path="/delivery" element={<DeliveryLayout />}>
+          <Route index element={<DeliveryDashboardPage />} />
+          <Route path="orders" element={<AssignedOrdersPage />} />
+          <Route path="earnings" element={<CompletedEarningsPage />} />
+          <Route path="profile" element={<DeliveryProfilePage />} />
+        </Route>
 
-      <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </ShopAccessProvider>
   );
 }
 

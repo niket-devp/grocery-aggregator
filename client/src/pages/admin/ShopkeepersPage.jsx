@@ -6,17 +6,26 @@ import StatusBadge from '../../components/common/StatusBadge';
 import Modal from '../../components/common/Modal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import Input from '../../components/common/Input';
-import { MOCK_SHOPKEEPERS } from '../../data/mockData';
+import { useShopAccess } from '../../context/ShopAccessContext';
 
 function ShopkeepersPage() {
-  const [shopkeepers, setShopkeepers] = useState(MOCK_SHOPKEEPERS);
+  const {
+    shopRequests,
+    approveShopRequest,
+    removeShopRequest,
+    addShopkeeperDirect,
+  } = useShopAccess();
+
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [newShopName, setNewShopName] = useState('');
+  const [newOwner, setNewOwner] = useState('');
+  const [newCity, setNewCity] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const columns = [
     { key: 'name', header: 'Shop Name', sortable: true },
     { key: 'owner', header: 'Owner' },
-    { key: 'city', header: 'City' },
+    { key: 'city', header: 'Location' },
     {
       key: 'status',
       header: 'Status',
@@ -27,24 +36,48 @@ function ShopkeepersPage() {
       header: 'Actions',
       align: 'right',
       render: (row) => (
-        <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(row)}>
-          Remove
-        </Button>
+        <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
+          {row.status === 'pending' && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => approveShopRequest(row.id)}
+            >
+              Approve
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(row)}>
+            Remove
+          </Button>
+        </div>
       ),
     },
   ];
+
+  const handleAddShop = () => {
+    if (!newShopName.trim() || !newOwner.trim()) return;
+    addShopkeeperDirect({
+      name: newShopName.trim(),
+      owner: newOwner.trim(),
+      city: newCity.trim() || 'Pune (411001)',
+    });
+    setNewShopName('');
+    setNewOwner('');
+    setNewCity('');
+    setIsAddOpen(false);
+  };
 
   return (
     <div className="stack-lg">
       <PageHeader
         title="Shopkeeper Management"
-        subtitle="Add, update, remove, and verify registered shopkeepers and their KYC documents."
+        subtitle="Approve pending shop registration requests to grant /shopkeeper access, or manage existing shops."
         actions={<Button onClick={() => setIsAddOpen(true)}>Add Shopkeeper</Button>}
       />
 
       <DataTable
         columns={columns}
-        data={shopkeepers}
+        data={shopRequests}
         ariaLabel="Shopkeepers directory"
       />
 
@@ -57,13 +90,29 @@ function ShopkeepersPage() {
             <Button variant="secondary" onClick={() => setIsAddOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={() => setIsAddOpen(false)}>Save</Button>
+            <Button onClick={handleAddShop}>Save</Button>
           </>
         }
       >
         <div className="stack-md">
-          <Input label="Shop Name" placeholder="Fresh Mart" />
-          <Input label="Owner Name" placeholder="Owner full name" />
+          <Input
+            label="Shop Name"
+            placeholder="Fresh Mart"
+            value={newShopName}
+            onChange={(e) => setNewShopName(e.target.value)}
+          />
+          <Input
+            label="Owner Name"
+            placeholder="Owner full name"
+            value={newOwner}
+            onChange={(e) => setNewOwner(e.target.value)}
+          />
+          <Input
+            label="Location"
+            placeholder="Pune (411001)"
+            value={newCity}
+            onChange={(e) => setNewCity(e.target.value)}
+          />
         </div>
       </Modal>
 
@@ -78,7 +127,7 @@ function ShopkeepersPage() {
         confirmLabel="Remove"
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => {
-          setShopkeepers((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+          removeShopRequest(deleteTarget.id);
           setDeleteTarget(null);
         }}
       />
