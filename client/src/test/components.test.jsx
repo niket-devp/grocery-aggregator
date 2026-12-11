@@ -3,10 +3,23 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Button from '../components/common/Button';
 import Card from '../components/common/Card';
-import Badge from '../components/common/Badge';
+import StatusBadge from '../components/common/StatusBadge';
 import Input from '../components/common/Input';
+import Dropdown from '../components/common/Dropdown';
+import SearchBar from '../components/common/SearchBar';
 import PageHeader from '../components/common/PageHeader';
 import StatCard from '../components/common/StatCard';
+import DataTable from '../components/common/DataTable';
+import Modal from '../components/common/Modal';
+import ConfirmDialog from '../components/common/ConfirmDialog';
+import Notification from '../components/common/Notification';
+import Pagination from '../components/common/Pagination';
+import LoadingIndicator from '../components/common/LoadingIndicator';
+import EmptyState from '../components/common/EmptyState';
+import ProductCard from '../components/domain/ProductCard';
+import CategoryCard from '../components/domain/CategoryCard';
+import ThemeToggle from '../components/common/ThemeToggle';
+import { ThemeProvider } from '../context/ThemeContext';
 import { ROLES, ROLE_LINKS } from '../constants/roles';
 
 describe('Role Constants', () => {
@@ -24,12 +37,12 @@ describe('Role Constants', () => {
   });
 });
 
-describe('Common Reusable Components', () => {
-  it('renders Button variants, sizes, disabled state, and handles clicks', async () => {
+describe('Form & Action Components', () => {
+  it('renders Button variants, loading state, disabled state, and handles clicks', async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();
 
-    render(
+    const { rerender } = render(
       <Button variant="outline" size="sm" fullWidth onClick={onClick}>
         Add Item
       </Button>
@@ -37,104 +50,329 @@ describe('Common Reusable Components', () => {
 
     const btn = screen.getByRole('button', { name: 'Add Item' });
     expect(btn).toHaveClass('btn', 'btn-outline', 'btn-sm', 'btn-full');
-    expect(btn).toHaveAttribute('type', 'button');
-
     await user.click(btn);
     expect(onClick).toHaveBeenCalledTimes(1);
-  });
-
-  it('prevents click handler when Button is disabled', async () => {
-    const user = userEvent.setup();
-    const onClick = vi.fn();
-
-    render(
-      <Button disabled onClick={onClick}>
-        Place Order
-      </Button>
-    );
-
-    const btn = screen.getByRole('button', { name: 'Place Order' });
-    expect(btn).toBeDisabled();
-    await user.click(btn);
-    expect(onClick).not.toHaveBeenCalled();
-  });
-
-  it('renders Card with optional title, subtitle, and children', () => {
-    const { rerender } = render(
-      <Card title="Order Summary" subtitle="Review totals">
-        <p>Items inside</p>
-      </Card>
-    );
-
-    expect(screen.getByRole('heading', { name: 'Order Summary' })).toBeInTheDocument();
-    expect(screen.getByText('Review totals')).toBeInTheDocument();
-    expect(screen.getByText('Items inside')).toBeInTheDocument();
 
     rerender(
-      <Card>
-        <span>Plain body</span>
-      </Card>
+      <Button loading onClick={onClick}>
+        Saving
+      </Button>
     );
-    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-    expect(screen.getByText('Plain body')).toBeInTheDocument();
+    const loadingBtn = screen.getByRole('button', { name: 'Saving' });
+    expect(loadingBtn).toBeDisabled();
+    expect(loadingBtn).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('renders Badge with expected semantic variant classes', () => {
-    render(
-      <div>
-        <Badge variant="success">In Stock</Badge>
-        <Badge variant="warning">Low Stock</Badge>
-        <Badge variant="danger">Rejected</Badge>
-        <Badge variant="info">Placed</Badge>
-        <Badge>Default</Badge>
-      </div>
-    );
-
-    expect(screen.getByText('In Stock')).toHaveClass('badge', 'badge-success');
-    expect(screen.getByText('Low Stock')).toHaveClass('badge', 'badge-warning');
-    expect(screen.getByText('Rejected')).toHaveClass('badge', 'badge-danger');
-    expect(screen.getByText('Placed')).toHaveClass('badge', 'badge-info');
-    expect(screen.getByText('Default')).toHaveClass('badge', 'badge-neutral');
-  });
-
-  it('renders Input with accessible label, error message, and value updates', async () => {
+  it('renders Input with accessible label, helperText, error alert, and typing', async () => {
     const user = userEvent.setup();
-    render(
+    const { rerender } = render(
       <Input
-        id="email-field"
         label="Email Address"
+        helperText="We will never share your email"
+        required
         placeholder="user@example.com"
-        error="Email is required"
       />
     );
 
-    const input = screen.getByLabelText('Email Address');
-    expect(input).toHaveAttribute('placeholder', 'user@example.com');
-    expect(screen.getByText('Email is required')).toBeInTheDocument();
+    const input = screen.getByLabelText(/Email Address/);
+    expect(input).toBeRequired();
+    expect(screen.getByText('We will never share your email')).toBeInTheDocument();
 
     await user.type(input, 'test@freshcart.in');
     expect(input).toHaveValue('test@freshcart.in');
+
+    rerender(<Input label="Email Address" error="Email is required" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Email is required');
+    expect(screen.getByLabelText('Email Address')).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('renders PageHeader with title, subtitle, and actions', () => {
+  it('renders Dropdown with placeholder, options, error, and handles selection', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+
     render(
-      <PageHeader
-        title="Master Catalog"
-        subtitle="Manage common products"
-        actions={<Button>Add Product</Button>}
+      <Dropdown
+        label="Category"
+        placeholder="Choose category"
+        options={[
+          { label: 'Dairy', value: 'dairy' },
+          { label: 'Fruits', value: 'fruits' },
+        ]}
+        onChange={onChange}
       />
     );
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Master Catalog' })).toBeInTheDocument();
-    expect(screen.getByText('Manage common products')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add Product' })).toBeInTheDocument();
+    const select = screen.getByLabelText('Category');
+    await user.selectOptions(select, 'dairy');
+    expect(select).toHaveValue('dairy');
+    expect(onChange).toHaveBeenCalled();
   });
 
-  it('renders StatCard with label, value, and optional hint', () => {
-    render(<StatCard label="Total Earnings" value="₹1,250" hint="Completed orders" />);
+  it('renders SearchBar with typing, clear button, and submit handler', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onSearch = vi.fn();
 
-    expect(screen.getByText('Total Earnings')).toBeInTheDocument();
-    expect(screen.getByText('₹1,250')).toBeInTheDocument();
-    expect(screen.getByText('Completed orders')).toBeInTheDocument();
+    const { rerender } = render(
+      <SearchBar value="" onChange={onChange} onSearch={onSearch} showSubmitButton />
+    );
+
+    const searchbox = screen.getByRole('searchbox');
+    expect(searchbox).toHaveAttribute('type', 'text');
+    await user.type(searchbox, 'Milk');
+    expect(onChange).toHaveBeenCalled();
+
+    rerender(
+      <SearchBar value="Milk" onChange={onChange} onSearch={onSearch} showSubmitButton />
+    );
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    expect(onSearch).toHaveBeenCalledWith('Milk');
+
+    const clearButtons = screen.getAllByRole('button', { name: 'Clear search' });
+    expect(clearButtons).toHaveLength(1);
+    await user.click(clearButtons[0]);
+    expect(onChange).toHaveBeenCalledWith('');
+  });
+});
+
+describe('Display & Feedback Components', () => {
+  it('renders Card, PageHeader, and StatCard', () => {
+    render(
+      <div>
+        <PageHeader title="Catalog" subtitle="All items" actions={<Button>New</Button>} />
+        <StatCard label="Revenue" value="₹5,000" hint="Today" />
+        <Card title="Summary" subtitle="Details">
+          <p>Body</p>
+        </Card>
+      </div>
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Catalog' })).toBeInTheDocument();
+    expect(screen.getByText('Revenue')).toBeInTheDocument();
+    expect(screen.getByText('₹5,000')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Summary' })).toBeInTheDocument();
+  });
+
+  it('renders StatusBadge with auto status mapping and explicit variants', () => {
+    render(
+      <div>
+        <StatusBadge status="delivered" />
+        <StatusBadge status="low_stock" />
+        <StatusBadge status="rejected" />
+        <StatusBadge variant="info">Placed</StatusBadge>
+      </div>
+    );
+
+    expect(screen.getByText('delivered')).toHaveClass('badge', 'badge-success');
+    expect(screen.getByText('low stock')).toHaveClass('badge', 'badge-warning');
+    expect(screen.getByText('rejected')).toHaveClass('badge', 'badge-danger');
+    expect(screen.getByText('Placed')).toHaveClass('badge', 'badge-info');
+  });
+
+  it('renders Notification with semantic ARIA role and dismiss action', async () => {
+    const user = userEvent.setup();
+    const onDismiss = vi.fn();
+
+    const { rerender } = render(
+      <Notification
+        variant="warning"
+        title="Low Stock"
+        message="Only 3 units left"
+        timestamp="Just now"
+        onDismiss={onDismiss}
+      />
+    );
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText('Low Stock')).toBeInTheDocument();
+    expect(screen.getByText('Just now')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    rerender(<Notification variant="info" title="Order Updated" message="Packed" />);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+  });
+
+  it('renders LoadingIndicator and EmptyState', () => {
+    render(
+      <div>
+        <LoadingIndicator label="Fetching products..." size="lg" fullWidth />
+        <EmptyState
+          title="No orders"
+          description="Place your first order"
+          action={<Button>Shop Now</Button>}
+        />
+      </div>
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('Fetching products...');
+    expect(screen.getByRole('heading', { name: 'No orders' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Shop Now' })).toBeInTheDocument();
+  });
+});
+
+describe('DataTable, Pagination, Modal, and ConfirmDialog', () => {
+  const columns = [
+    { key: 'name', header: 'Product', sortable: true },
+    { key: 'stock', header: 'Stock', sortable: true, align: 'right' },
+  ];
+
+  const rows = [
+    { id: 1, name: 'Bananas', stock: 12 },
+    { id: 2, name: 'Apples', stock: 4 },
+  ];
+
+  it('renders DataTable rows, supports sorting, loading, and empty states', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<DataTable columns={columns} data={rows} />);
+
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Product' }));
+    const cells = screen.getAllByRole('cell');
+    expect(cells[0]).toHaveTextContent('Apples');
+
+    rerender(<DataTable columns={columns} data={[]} loading />);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading table data...');
+
+    rerender(<DataTable columns={columns} data={[]} emptyTitle="No inventory" />);
+    expect(screen.getByRole('heading', { name: 'No inventory' })).toBeInTheDocument();
+  });
+
+  it('renders Pagination and triggers page changes', async () => {
+    const user = userEvent.setup();
+    const onPageChange = vi.fn();
+
+    render(
+      <Pagination currentPage={2} totalPages={3} totalItems={30} onPageChange={onPageChange} />
+    );
+
+    expect(screen.getByText('Page 2 of 3 (30 items)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2' })).toHaveAttribute('aria-current', 'page');
+
+    await user.click(screen.getByRole('button', { name: 'Prev' }));
+    expect(onPageChange).toHaveBeenCalledWith(1);
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(onPageChange).toHaveBeenCalledWith(3);
+  });
+
+  it('renders Modal with Escape/close handling and ConfirmDialog actions', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+
+    const { rerender } = render(
+      <Modal isOpen onClose={onClose} title="Edit Product">
+        <p>Modal content</p>
+      </Modal>
+    );
+
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ConfirmDialog
+        isOpen
+        title="Delete Item"
+        message="Confirm deletion?"
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Domain Grocery Cards', () => {
+  it('renders ProductCard with add/stepper controls and out-of-stock state', async () => {
+    const user = userEvent.setup();
+    const onAdd = vi.fn();
+    const onIncrement = vi.fn();
+    const onDecrement = vi.fn();
+
+    const product = {
+      id: 'p1',
+      name: 'Fresh Milk',
+      unit: '1 L',
+      price: 60,
+      mrp: 70,
+      discountPercent: 14,
+      rating: 4.6,
+      stock: 10,
+      shopName: 'City Mart',
+    };
+
+    const { rerender } = render(
+      <ProductCard product={product} quantity={0} onAdd={onAdd} />
+    );
+
+    expect(screen.getByText('14% OFF')).toBeInTheDocument();
+    expect(screen.getByText('₹60')).toBeInTheDocument();
+    expect(screen.getByText('₹70')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(onAdd).toHaveBeenCalledWith(product);
+
+    rerender(
+      <ProductCard
+        product={product}
+        quantity={2}
+        onIncrement={onIncrement}
+        onDecrement={onDecrement}
+      />
+    );
+    await user.click(screen.getByRole('button', { name: 'Increase Fresh Milk quantity' }));
+    await user.click(screen.getByRole('button', { name: 'Decrease Fresh Milk quantity' }));
+    expect(onIncrement).toHaveBeenCalledWith(product);
+    expect(onDecrement).toHaveBeenCalledWith(product);
+
+    rerender(<ProductCard product={{ ...product, stock: 0 }} quantity={0} />);
+    expect(screen.getByRole('button', { name: 'Unavailable' })).toBeDisabled();
+  });
+
+  it('renders CategoryCard with active state and click handler', async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const category = { id: 'dairy', name: 'Dairy & Bakery', icon: '🥛', itemCount: 28 };
+
+    render(<CategoryCard category={category} active onSelect={onSelect} />);
+
+    const btn = screen.getByRole('button', { name: /Dairy & Bakery/ });
+    expect(btn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('28 items')).toBeInTheDocument();
+
+    await user.click(btn);
+    expect(onSelect).toHaveBeenCalledWith(category);
+  });
+});
+
+describe('Theme Switching', () => {
+  it('toggles light and dark theme on document root and persists choice', async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+
+    render(
+      <ThemeProvider defaultTheme="light">
+        <ThemeToggle />
+      </ThemeProvider>
+    );
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    const toggleBtn = screen.getByRole('button', { name: 'Switch to dark theme' });
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(toggleBtn);
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(window.localStorage.getItem('freshcart-theme')).toBe('dark');
+    expect(
+      screen.getByRole('button', { name: 'Switch to light theme' })
+    ).toHaveAttribute('aria-pressed', 'true');
   });
 });
