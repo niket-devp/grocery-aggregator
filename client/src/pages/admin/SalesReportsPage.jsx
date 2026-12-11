@@ -1,39 +1,163 @@
+import { useMemo, useState } from 'react';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
+import Dropdown from '../../components/common/Dropdown';
 import Button from '../../components/common/Button';
+import StatCard from '../../components/common/StatCard';
 import DataTable from '../../components/common/DataTable';
-import { MOCK_SALES_REPORTS } from '../../data/mockData';
-
-const REPORT_COLUMNS = [
-  { key: 'shopName', header: 'Shopkeeper', sortable: true },
-  { key: 'ordersCount', header: 'Orders', align: 'right', sortable: true },
-  { key: 'grossSales', header: 'Gross Sales (₹)', align: 'right', sortable: true },
-  { key: 'platformMargin', header: 'Platform Margin (₹)', align: 'right' },
-  { key: 'shopkeeperNet', header: 'Shopkeeper Payout (₹)', align: 'right' },
-];
+import BarChart from '../../components/common/BarChart';
+import { calculateMarginSplit, useAdmin } from '../../context/AdminContext';
 
 function SalesReportsPage() {
+  const { salesEntries, margins } = useAdmin();
+
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [shopFilter, setShopFilter] = useState('');
+
+  const shopOptions = useMemo(() => {
+    const names = Array.from(new Set(salesEntries.map((entry) => entry.shopName)));
+    return names.map((name) => ({ label: name, value: name }));
+  }, [salesEntries]);
+
+  const filteredEntries = useMemo(() => {
+    return salesEntries.filter((entry) => {
+      const afterFrom = !fromDate || entry.date >= fromDate;
+      const beforeTo = !toDate || entry.date <= toDate;
+      const matchesShop = !shopFilter || entry.shopName === shopFilter;
+      return afterFrom && beforeTo && matchesShop;
+    });
+  }, [salesEntries, fromDate, toDate, shopFilter]);
+
+  const aggregatedByShop = useMemo(() => {
+    const byShop = new Map();
+    filteredEntries.forEach((entry) => {
+      const prev = byShop.get(entry.shopName) || {
+        id: entry.shopName,
+        shopName: entry.shopName,
+        ordersCount: 0,
+        grossSales: 0,
+      };
+      byShop.set(entry.shopName, {
+        ...prev,
+        ordersCount: prev.ordersCount + entry.ordersCount,
+        grossSales: prev.grossSales + entry.grossSales,
+      });
+    });
+
+    return Array.from(byShop.values()).map((row) => {
+      const split = calculateMarginSplit(row.grossSales, margins);
+      return {
+        ...row,
+        platformMargin: split.platformAmount,
+        deliveryMargin: split.deliveryAmount,
+        shopkeeperNet: split.shopkeeperAmount,
+      };
+    });
+  }, [filteredEntries, margins]);
+
+  const totals = useMemo(() => {
+    return aggregatedByShop.reduce(
+      (acc, row) => ({
+        ordersCount: acc.ordersCount + row.ordersCount,
+        grossSales: acc.grossSales + row.grossSales,
+        platformMargin: acc.platformMargin + row.platformMargin,
+        shopkeeperNet: acc.shopkeeperNet + row.shopkeeperNet,
+      }),
+      { ordersCount: 0, grossSales: 0, platformMargin: 0, shopkeeperNet: 0 }
+    );
+  }, [aggregatedByShop]);
+
+  const chartData = aggregatedByShop.map((row) => ({
+    label: row.shopName,
+    value: row.grossSales,
+  }));
+
+  const reportColumns = [
+    { key: 'shopName', header: 'Shopkeeper', sortable: true },
+    { key: 'ordersCount', header: 'Orders', align: 'right', sortable: true },
+    { key: 'grossSales', header: 'Gross Sales (₹)', align: 'right', sortable: true },
+    { key: 'shopkeeperNet', header: 'Shopkeeper Payout (₹)', align: 'right' },
+    { key: 'deliveryMargin', header: 'Delivery Share (₹)', align: 'right' },
+    { key: 'platformMargin', header: 'Platform Margin (₹)', align: 'right' },
+  ];
+
+  const handleReset = () => {
+    setFromDate('');
+    setToDate('');
+    setShopFilter('');
+  };
+
   return (
     <div className="stack-lg">
       <PageHeader
         title="Shopkeeper Sales Reports"
-        subtitle="Analyze shopkeeper revenue, order volume, and margin breakdowns with date filters."
+        subtitle="Filter shopkeeper sales by date range and review commission payouts."
       />
 
-      <Card title="Date Range Filter">
-        <div className="grid grid-3">
-          <Input id="report-from" label="From Date" type="date" />
-          <Input id="report-to" label="To Date" type="date" />
+      <Card title="Date-Wise & Shopkeeper Filters">
+        <div className="grid grid-4">
+          <Input
+            id="report-from"
+            label="From Date"
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+          />
+          <Input
+            id="report-to"
+            label="To Date"
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+          />
+          <Dropdown
+            id="report-shop-filter"
+            label="Shopkeeper"
+            placeholder="All Shopkeepers"
+            options={shopOptions}
+            value={shopFilter}
+            onChange={(e) => setShopFilter(e.target.value)}
+          />
           <div className="field" style={{ justifyContent: 'flex-end' }}>
-            <Button>Apply Filter</Button>
+            <Button variant="secondary" onClick={handleReset}>
+              Reset Filters
+            </Button>
           </div>
         </div>
       </Card>
 
+      <div className="grid grid-4">
+        <StatCard label="Total Orders" value={`${totals.ordersCount}`} hint="In selected range" />
+        <StatCard
+          label="Gross Sales"
+          value={`₹${totals.grossSales.toLocaleString('en-IN')}`}
+          hint="Combined revenue"
+        />
+        <StatCard
+          label="Shopkeeper Payout"
+          value={`₹${totals.shopkeeperNet.toLocaleString('en-IN')}`}
+          hint={`${margins.shopkeeperPercent}% share`}
+        />
+        <StatCard
+          label="Platform Commission"
+          value={`₹${totals.platformMargin.toLocaleString('en-IN')}`}
+          hint={`${margins.platformPercent}% share`}
+        />
+      </div>
+
+      <Card title="Filtered Sales Chart">
+        <BarChart
+          data={chartData}
+          valueFormatter={(v) => `₹${v.toLocaleString('en-IN')}`}
+          ariaLabel="Filtered shopkeeper sales chart"
+        />
+      </Card>
+
       <DataTable
-        columns={REPORT_COLUMNS}
-        data={MOCK_SALES_REPORTS}
+        columns={reportColumns}
+        data={aggregatedByShop}
         ariaLabel="Shopkeeper sales report"
       />
     </div>

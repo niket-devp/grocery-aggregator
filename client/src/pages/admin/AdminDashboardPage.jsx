@@ -1,43 +1,139 @@
-import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import PageHeader from '../../components/common/PageHeader';
 import StatCard from '../../components/common/StatCard';
 import Card from '../../components/common/Card';
 import Notification from '../../components/common/Notification';
-import { MOCK_LOW_STOCK_ALERTS } from '../../data/mockData';
+import BarChart from '../../components/common/BarChart';
+import Button from '../../components/common/Button';
+import EmptyState from '../../components/common/EmptyState';
+import { useAdmin } from '../../context/AdminContext';
+import { useShopAccess } from '../../context/ShopAccessContext';
 
 function AdminDashboardPage() {
-  const [alerts, setAlerts] = useState(MOCK_LOW_STOCK_ALERTS);
+  const {
+    products,
+    lowStockAlerts,
+    dismissLowStockAlert,
+    orders,
+    salesEntries,
+  } = useAdmin();
+  const { shopRequests } = useShopAccess();
+
+  const activeShops = shopRequests.filter((s) => s.status === 'active').length;
+  const pendingDispatch = orders.filter(
+    (o) => o.deliveryPartner === 'Unassigned' || o.status === 'rejected'
+  ).length;
+  const totalSales = salesEntries.reduce((sum, entry) => sum + entry.grossSales, 0);
+
+  const salesByShopMap = new Map();
+  salesEntries.forEach((entry) => {
+    salesByShopMap.set(
+      entry.shopName,
+      (salesByShopMap.get(entry.shopName) || 0) + entry.grossSales
+    );
+  });
+  const salesChartData = Array.from(salesByShopMap.entries()).map(([label, value]) => ({
+    label,
+    value,
+  }));
+
+  const statusCounts = orders.reduce((acc, order) => {
+    const key = order.status.replace(/_/g, ' ');
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+  const orderChartData = Object.entries(statusCounts).map(([label, value]) => ({
+    label,
+    value,
+    color: 'var(--color-primary)',
+  }));
 
   return (
     <div className="stack-lg">
       <PageHeader
         title="Admin Dashboard"
-        subtitle="Platform overview, active order queues, and low-stock notifications."
+        subtitle="Platform overview, sales charts, active order queues, and low-stock notifications."
+        actions={
+          <div className="row-wrap">
+            <Link to="/admin/orders">
+              <Button variant="outline" size="sm">
+                Manage Orders
+              </Button>
+            </Link>
+            <Link to="/admin/reports">
+              <Button size="sm">Sales Reports</Button>
+            </Link>
+          </div>
+        }
       />
 
       <div className="grid grid-4">
-        <StatCard label="Active Shopkeepers" value="3" hint="2 active • 1 pending" />
-        <StatCard label="Master Products" value="4" hint="Common grocery catalog" />
-        <StatCard label="Low-Stock Alerts" value={`${alerts.length}`} hint="Shop inventory below threshold" />
-        <StatCard label="Orders Pending Dispatch" value="2" hint="Ready for delivery assignment" />
+        <StatCard
+          label="Active Shopkeepers"
+          value={`${activeShops}`}
+          hint={`${shopRequests.length} total registered`}
+        />
+        <StatCard label="Master Products" value={`${products.length}`} hint="Common grocery catalog" />
+        <StatCard
+          label="Low-Stock Alerts"
+          value={`${lowStockAlerts.length}`}
+          hint="Shop inventory below threshold"
+        />
+        <StatCard
+          label="Gross Sales"
+          value={`₹${totalSales.toLocaleString('en-IN')}`}
+          hint={`${pendingDispatch} orders need attention`}
+        />
+      </div>
+
+      <div className="grid grid-2">
+        <Card title="Shopkeeper Gross Sales" subtitle="Aggregated mock revenue per shopkeeper.">
+          <BarChart
+            data={salesChartData}
+            valueFormatter={(v) => `₹${v.toLocaleString('en-IN')}`}
+            ariaLabel="Shopkeeper gross sales chart"
+          />
+        </Card>
+
+        <Card title="Order Status Distribution" subtitle="Current breakdown across active orders.">
+          <BarChart
+            data={orderChartData}
+            valueFormatter={(v) => `${v} orders`}
+            ariaLabel="Order status distribution chart"
+          />
+        </Card>
       </div>
 
       <Card
         title="Low-Stock Notification Center"
-        subtitle="Real-time alerts when any shopkeeper's product stock drops below threshold."
+        subtitle="Alerts generated when any shopkeeper's stock drops to or below threshold."
       >
-        <div className="stack-sm">
-          {alerts.map((alert) => (
-            <Notification
-              key={alert.id}
-              variant={alert.variant}
-              title={alert.title}
-              message={alert.message}
-              timestamp={alert.timestamp}
-              onDismiss={() => setAlerts((prev) => prev.filter((a) => a.id !== alert.id))}
-            />
-          ))}
-        </div>
+        {lowStockAlerts.length > 0 ? (
+          <div className="stack-sm">
+            {lowStockAlerts.map((alert) => (
+              <Notification
+                key={alert.id}
+                variant={alert.variant}
+                title={alert.title}
+                message={alert.message}
+                onDismiss={() => dismissLowStockAlert(alert.id)}
+                action={
+                  <Link to="/admin/notifications">
+                    <Button size="sm" variant="secondary">
+                      Inspect
+                    </Button>
+                  </Link>
+                }
+              />
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon="✅"
+            title="All stock levels healthy"
+            description="No active low-stock notifications."
+          />
+        )}
       </Card>
     </div>
   );

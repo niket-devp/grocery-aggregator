@@ -90,6 +90,16 @@ export function ShopAccessProvider({ children }) {
     });
   };
 
+  const updateShopRequest = (id, updates) => {
+    const nextRequests = state.shopRequests.map((item) =>
+      item.id === id ? { ...item, ...updates } : item
+    );
+    persist({
+      ...state,
+      shopRequests: nextRequests,
+    });
+  };
+
   const submittedRequest =
     state.shopRequests.find((item) => item.id === state.submittedRequestId) || null;
 
@@ -107,6 +117,7 @@ export function ShopAccessProvider({ children }) {
         approveShopRequest,
         removeShopRequest,
         addShopkeeperDirect,
+        updateShopRequest,
       }}
     >
       {children}

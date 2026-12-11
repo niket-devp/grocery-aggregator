@@ -1,0 +1,261 @@
+{
+  "adminAccount": {
+    "name": "Vikram Rao",
+    "email": "admin@freshcart.in"
+  },
+  "masterProducts": [
+    {
+      "id": "mp-1",
+      "name": "Organic Farm Milk",
+      "category": "Dairy & Bakery",
+      "unit": "1 L",
+      "mrp": 72,
+      "status": "active"
+    },
+    {
+      "id": "mp-2",
+      "name": "Fresh Shimla Apples",
+      "category": "Fruits & Veg",
+      "unit": "1 kg",
+      "mrp": 180,
+      "status": "active"
+    },
+    {
+      "id": "mp-3",
+      "name": "Basmati Rice Premium",
+      "category": "Staples & Grains",
+      "unit": "5 kg",
+      "mrp": 560,
+      "status": "active"
+    },
+    {
+      "id": "mp-4",
+      "name": "Cold Pressed Orange Juice",
+      "category": "Beverages",
+      "unit": "500 ml",
+      "mrp": 110,
+      "status": "active"
+    },
+    {
+      "id": "mp-5",
+      "name": "Farm Fresh Brown Eggs",
+      "category": "Dairy & Bakery",
+      "unit": "6 pcs",
+      "mrp": 65,
+      "status": "active"
+    }
+  ],
+  "permissionRequests": [
+    {
+      "id": "pr-1",
+      "shopName": "FreshBasket Hub",
+      "productName": "Cold Pressed Orange Juice",
+      "status": "pending"
+    },
+    {
+      "id": "pr-2",
+      "shopName": "Green Valley Mart",
+      "productName": "Alphonso Mangoes",
+      "status": "approved"
+    }
+  ],
+  "shopInventory": [
+    {
+      "id": "stk-1",
+      "shopName": "Green Valley Mart",
+      "product": "Organic Farm Milk",
+      "price": 64,
+      "stock": 24,
+      "threshold": 8
+    },
+    {
+      "id": "stk-2",
+      "shopName": "FreshBasket Hub",
+      "product": "Fresh Shimla Apples",
+      "price": 149,
+      "stock": 4,
+      "threshold": 10
+    },
+    {
+      "id": "stk-3",
+      "shopName": "City Fresh Store",
+      "product": "Cold Pressed Orange Juice",
+      "price": 95,
+      "stock": 0,
+      "threshold": 6
+    },
+    {
+      "id": "stk-4",
+      "shopName": "Green Valley Mart",
+      "product": "Basmati Rice Premium",
+      "price": 499,
+      "stock": 15,
+      "threshold": 5
+    },
+    {
+      "id": "stk-5",
+      "shopName": "Marine Mart",
+      "product": "Farm Fresh Brown Eggs",
+      "price": 54,
+      "stock": 3,
+      "threshold": 8
+    },
+    {
+      "id": "stk-6",
+      "shopName": "FreshBasket Hub",
+      "product": "Organic Baby Spinach",
+      "price": 35,
+      "stock": 12,
+      "threshold": 5
+    }
+  ],
+  "deliveryPartners": [
+    {
+      "id": "dp-1",
+      "name": "Rohan Verma",
+      "city": "Pune (411001)",
+      "vehicle": "MH-12-AB-1042",
+      "activeOrders": 1,
+      "status": "available"
+    },
+    {
+      "id": "dp-2",
+      "name": "Amit Pawar",
+      "city": "Pune (411001)",
+      "vehicle": "MH-12-CD-2281",
+      "activeOrders": 0,
+      "status": "available"
+    },
+    {
+      "id": "dp-3",
+      "name": "Suresh Nair",
+      "city": "Pune (411001)",
+      "vehicle": "MH-12-EF-8890",
+      "activeOrders": 2,
+      "status": "available"
+    },
+    {
+      "id": "dp-4",
+      "name": "Kiran Desai",
+      "city": "Mumbai (400001)",
+      "vehicle": "MH-01-XY-5510",
+      "activeOrders": 0,
+      "status": "offline"
+    }
+  ],
+  "adminOrders": [
+    {
+      "id": "ORD-1041",
+      "date": "2026-12-11",
+      "shopName": "Green Valley Mart",
+      "customer": "Ananya Deshmukh",
+      "address": "Flat 201, Kothrud, Pune",
+      "pincode": "411001",
+      "deliveryPartner": "Unassigned",
+      "status": "accepted",
+      "total": 428,
+      "items": [
+        { "name": "Organic Farm Milk", "qty": 2, "price": 64 },
+        { "name": "Fresh Shimla Apples", "qty": 2, "price": 150 }
+      ],
+      "reassignmentHistory": []
+    },
+    {
+      "id": "ORD-1040",
+      "date": "2026-12-11",
+      "shopName": "FreshBasket Hub",
+      "customer": "Karan Mehta",
+      "address": "14 FC Road, Pune",
+      "pincode": "411001",
+      "deliveryPartner": "Rohan Verma",
+      "status": "rejected",
+      "total": 310,
+      "items": [
+        { "name": "Cold Pressed Orange Juice", "qty": 2, "price": 95 },
+        { "name": "Organic Baby Spinach", "qty": 3, "price": 40 }
+      ],
+      "reassignmentHistory": []
+    },
+    {
+      "id": "ORD-1039",
+      "date": "2026-12-10",
+      "shopName": "City Fresh Store",
+      "customer": "Meera Iyer",
+      "address": "18 MG Road, Camp, Pune",
+      "pincode": "411001",
+      "deliveryPartner": "Unassigned",
+      "status": "packed",
+      "total": 785,
+      "items": [
+        { "name": "Basmati Rice Premium", "qty": 1, "price": 499 },
+        { "name": "Assam Masala Tea", "qty": 2, "price": 143 }
+      ],
+      "reassignmentHistory": []
+    },
+    {
+      "id": "ORD-1035",
+      "date": "2026-12-09",
+      "shopName": "Marine Mart",
+      "customer": "Aarav Sharma",
+      "address": "Colaba Causeway, Mumbai",
+      "pincode": "400001",
+      "deliveryPartner": "Amit Pawar",
+      "status": "delivered",
+      "total": 282,
+      "items": [
+        { "name": "Whole Wheat Brown Bread", "qty": 2, "price": 48 },
+        { "name": "Farm Fresh Brown Eggs", "qty": 3, "price": 62 }
+      ],
+      "reassignmentHistory": []
+    }
+  ],
+  "margins": {
+    "platformPercent": 10,
+    "shopkeeperPercent": 80,
+    "deliveryPercent": 10
+  },
+  "salesEntries": [
+    {
+      "id": "sr-1",
+      "date": "2026-12-11",
+      "shopName": "Green Valley Mart",
+      "ordersCount": 26,
+      "grossSales": 14800
+    },
+    {
+      "id": "sr-2",
+      "date": "2026-12-11",
+      "shopName": "FreshBasket Hub",
+      "ordersCount": 14,
+      "grossSales": 8200
+    },
+    {
+      "id": "sr-3",
+      "date": "2026-12-10",
+      "shopName": "Green Valley Mart",
+      "ordersCount": 22,
+      "grossSales": 10000
+    },
+    {
+      "id": "sr-4",
+      "date": "2026-12-09",
+      "shopName": "Marine Mart",
+      "ordersCount": 19,
+      "grossSales": 9600
+    },
+    {
+      "id": "sr-5",
+      "date": "2026-12-08",
+      "shopName": "City Fresh Store",
+      "ordersCount": 12,
+      "grossSales": 6300
+    },
+    {
+      "id": "sr-6",
+      "date": "2026-12-06",
+      "shopName": "Marine Mart",
+      "ordersCount": 12,
+      "grossSales": 6300
+    }
+  ]
+}
