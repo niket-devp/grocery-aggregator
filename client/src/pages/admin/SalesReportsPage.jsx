@@ -2,6 +2,16 @@ import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
+import DataTable from '../../components/common/DataTable';
+import { MOCK_SALES_REPORTS } from '../../data/mockData';
+
+const REPORT_COLUMNS = [
+  { key: 'shopName', header: 'Shopkeeper', sortable: true },
+  { key: 'ordersCount', header: 'Orders', align: 'right', sortable: true },
+  { key: 'grossSales', header: 'Gross Sales (₹)', align: 'right', sortable: true },
+  { key: 'platformMargin', header: 'Platform Margin (₹)', align: 'right' },
+  { key: 'shopkeeperNet', header: 'Shopkeeper Payout (₹)', align: 'right' },
+];
 
 function SalesReportsPage() {
   return (
@@ -21,9 +31,11 @@ function SalesReportsPage() {
         </div>
       </Card>
 
-      <Card title="Shop-Wise Breakdown">
-        <p className="text-muted">Filtered shopkeeper sales metrics will render here.</p>
-      </Card>
+      <DataTable
+        columns={REPORT_COLUMNS}
+        data={MOCK_SALES_REPORTS}
+        ariaLabel="Shopkeeper sales report"
+      />
     </div>
   );
 }

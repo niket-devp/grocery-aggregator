@@ -20,12 +20,12 @@ function RegisterPage() {
         subtitle="Create an account to browse groceries and place orders."
       >
         <form className="stack-md" onSubmit={handleSubmit}>
-          <Input id="reg-name" label="Full Name" placeholder="Aarav Sharma" required />
+          <Input id="reg-name" label="Full Name" placeholder="Niket Markana" required />
           <Input
             id="reg-email"
             label="Email"
             type="email"
-            placeholder="aarav@example.com"
+            placeholder="niket@example.com"
             required
           />
           <Input id="reg-phone" label="Phone Number" type="tel" placeholder="+91 98765 43210" required />

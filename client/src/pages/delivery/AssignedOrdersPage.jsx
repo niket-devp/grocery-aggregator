@@ -1,6 +1,30 @@
 import PageHeader from '../../components/common/PageHeader';
-import Card from '../../components/common/Card';
-import Badge from '../../components/common/Badge';
+import DataTable from '../../components/common/DataTable';
+import StatusBadge from '../../components/common/StatusBadge';
+import Button from '../../components/common/Button';
+import { MOCK_DELIVERY_ORDERS } from '../../data/mockData';
+
+const DELIVERY_COLUMNS = [
+  { key: 'id', header: 'Order ID' },
+  { key: 'pickupShop', header: 'Pickup Shop' },
+  { key: 'customerAddress', header: 'Delivery Address' },
+  { key: 'payout', header: 'Earnings (₹)', align: 'right' },
+  {
+    key: 'status',
+    header: 'Status',
+    render: (row) => <StatusBadge status={row.status} />,
+  },
+  {
+    key: 'action',
+    header: 'Action',
+    align: 'right',
+    render: (row) => (
+      <Button size="sm">
+        {row.status === 'packed' ? 'Confirm Pickup' : 'Mark Delivered'}
+      </Button>
+    ),
+  },
+];
 
 function AssignedOrdersPage() {
   return (
@@ -10,16 +34,11 @@ function AssignedOrdersPage() {
         subtitle="View pickup shop and customer delivery details, confirm pickup, and update delivery status."
       />
 
-      <Card
-        title="Delivery Queue"
-        subtitle="Status workflow: Assigned → Confirm Pickup → Out for Delivery → Delivered."
-      >
-        <div className="row-wrap">
-          <Badge variant="info">Pickup Details</Badge>
-          <Badge variant="warning">Confirm Pickup</Badge>
-          <Badge variant="success">Mark Delivered</Badge>
-        </div>
-      </Card>
+      <DataTable
+        columns={DELIVERY_COLUMNS}
+        data={MOCK_DELIVERY_ORDERS}
+        ariaLabel="Assigned delivery orders"
+      />
     </div>
   );
 }

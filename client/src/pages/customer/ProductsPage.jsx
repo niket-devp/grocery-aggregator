@@ -1,55 +1,166 @@
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
-import Input from '../../components/common/Input';
+import SearchBar from '../../components/common/SearchBar';
+import Dropdown from '../../components/common/Dropdown';
+import ProductCard from '../../components/domain/ProductCard';
+import Pagination from '../../components/common/Pagination';
+import LoadingIndicator from '../../components/common/LoadingIndicator';
+import EmptyState from '../../components/common/EmptyState';
+import Notification from '../../components/common/Notification';
 import Button from '../../components/common/Button';
-import Badge from '../../components/common/Badge';
+import { MOCK_CATEGORIES } from '../../data/mockData';
+import { usePincode } from '../../context/PincodeContext';
+import { usePincodeProducts } from '../../hooks/usePincodeProducts';
+
+const CATEGORY_OPTIONS = MOCK_CATEGORIES.map((c) => ({ label: c.name, value: c.id }));
+const SORT_OPTIONS = [
+  { label: 'Lowest Price (Nearby)', value: 'lowest_price' },
+  { label: 'Relevance', value: 'relevance' },
+  { label: 'Customer Rating', value: 'rating' },
+];
 
 function ProductsPage() {
+  const [searchParams] = useSearchParams();
+  const { pincode } = usePincode();
+  const [searchInput, setSearchInput] = useState(searchParams.get('q') || '');
+  const [appliedSearch, setAppliedSearch] = useState(searchParams.get('q') || '');
+  const [category, setCategory] = useState(searchParams.get('category') || '');
+  const [sortBy, setSortBy] = useState('lowest_price');
+  const [page, setPage] = useState(1);
+  const [cartQty, setCartQty] = useState({});
+
+  const { products, totalPages, totalItems, loading, isPreviewFallback, queryUrl } =
+    usePincodeProducts({
+      pincode,
+      q: appliedSearch,
+      category,
+      sort: sortBy,
+      page,
+    });
+
+  const updateQty = (product, delta) => {
+    setCartQty((prev) => ({
+      ...prev,
+      [product.id]: Math.max(0, (prev[product.id] || 0) + delta),
+    }));
+  };
+
   return (
     <div className="stack-lg">
       <PageHeader
         title="Grocery Catalog"
-        subtitle="Search and filter products across approved shopkeepers."
+        subtitle="Search and filter nearby products returned by the backend for your pincode."
       />
 
       <Card>
         <div className="grid grid-3">
-          <Input id="product-search" label="Search Products" placeholder="Milk, Apples, Rice..." />
           <div className="field">
-            <label className="field-label" htmlFor="category-filter">
-              Category
-            </label>
-            <select id="category-filter" className="field-input">
-              <option value="">All Categories</option>
-              <option value="fruits-veg">Fruits & Vegetables</option>
-              <option value="dairy">Dairy & Bakery</option>
-              <option value="staples">Staples & Grains</option>
-            </select>
+            <span className="field-label">Search Products</span>
+            <SearchBar
+              value={searchInput}
+              onChange={(val) => {
+                setSearchInput(val);
+                if (!val) {
+                  setAppliedSearch('');
+                  setPage(1);
+                }
+              }}
+              onSearch={(query) => {
+                setAppliedSearch(query);
+                setPage(1);
+              }}
+              ariaLabel="Search Products"
+              placeholder="Milk, Apples, Rice..."
+              showSubmitButton
+            />
           </div>
-          <div className="field">
-            <label className="field-label" htmlFor="sort-filter">
-              Sort By
-            </label>
-            <select id="sort-filter" className="field-input">
-              <option value="relevance">Relevance</option>
-              <option value="price-asc">Price: Low to High</option>
-              <option value="rating">Customer Rating</option>
-            </select>
-          </div>
+
+          <Dropdown
+            id="category-filter"
+            label="Category"
+            placeholder="All Categories"
+            options={CATEGORY_OPTIONS}
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              setPage(1);
+            }}
+          />
+
+          <Dropdown
+            id="sort-filter"
+            label="Sort By"
+            options={SORT_OPTIONS}
+            value={sortBy}
+            onChange={(e) => {
+              setSortBy(e.target.value);
+              setPage(1);
+            }}
+          />
         </div>
       </Card>
 
-      <div className="grid grid-4">
-        <Card title="Sample Product Slot" subtitle="500 g • Category placeholder">
-          <div className="stack-sm">
-            <Badge variant="success">In Stock</Badge>
-            <p className="text-muted">Shopkeeper price, discount & rating will appear here.</p>
-            <Button size="sm" fullWidth>
-              Add to Cart
-            </Button>
-          </div>
-        </Card>
-      </div>
+      {!pincode ? (
+        <EmptyState
+          icon="📍"
+          title="Enter your pincode first"
+          description="Products are only displayed for a given pincode and fetched with lowest-price sorting from the backend. For UI preview, try 411001 or 400001."
+        />
+      ) : loading ? (
+        <LoadingIndicator fullWidth label={`Searching products in ${pincode}...`} />
+      ) : (
+        <div className="stack-md">
+          {isPreviewFallback && (
+            <Notification
+              variant="info"
+              title={`UI Preview Entries for Pincode ${pincode}`}
+              message={`Backend query fired: GET ${queryUrl}. Showing sample validation products for ${pincode} until Express API is connected.`}
+            />
+          )}
+
+          {products.length > 0 ? (
+            <>
+              <div className="grid grid-4">
+                {products.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    quantity={cartQty[product.id] || 0}
+                    onAdd={(item) => updateQty(item, 1)}
+                    onIncrement={(item) => updateQty(item, 1)}
+                    onDecrement={(item) => updateQty(item, -1)}
+                  />
+                ))}
+              </div>
+              <Pagination
+                currentPage={page}
+                totalPages={totalPages}
+                totalItems={totalItems}
+                onPageChange={setPage}
+              />
+            </>
+          ) : (
+            <EmptyState
+              title="No matching groceries"
+              description={`No products returned for pincode ${pincode}. Try sample pincode 411001 or 400001, or reset filters.`}
+              action={
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearchInput('');
+                    setAppliedSearch('');
+                    setCategory('');
+                  }}
+                >
+                  Reset Filters
+                </Button>
+              }
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

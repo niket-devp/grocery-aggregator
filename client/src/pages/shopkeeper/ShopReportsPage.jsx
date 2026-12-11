@@ -2,6 +2,15 @@ import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
+import DataTable from '../../components/common/DataTable';
+import { MOCK_SHOP_REPORTS } from '../../data/mockData';
+
+const SHOP_REPORT_COLUMNS = [
+  { key: 'date', header: 'Date', sortable: true },
+  { key: 'orders', header: 'Orders', align: 'right', sortable: true },
+  { key: 'revenue', header: 'Revenue (₹)', align: 'right', sortable: true },
+  { key: 'topItem', header: 'Top Product' },
+];
 
 function ShopReportsPage() {
   return (
@@ -20,6 +29,12 @@ function ShopReportsPage() {
           </div>
         </div>
       </Card>
+
+      <DataTable
+        columns={SHOP_REPORT_COLUMNS}
+        data={MOCK_SHOP_REPORTS}
+        ariaLabel="Shopkeeper sales reports"
+      />
     </div>
   );
 }

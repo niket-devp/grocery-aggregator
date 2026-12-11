@@ -1,5 +1,19 @@
 import PageHeader from '../../components/common/PageHeader';
-import Card from '../../components/common/Card';
+import DataTable from '../../components/common/DataTable';
+import StatusBadge from '../../components/common/StatusBadge';
+import { MOCK_DELIVERY_EARNINGS } from '../../data/mockData';
+
+const EARNINGS_COLUMNS = [
+  { key: 'orderId', header: 'Order ID', sortable: true },
+  { key: 'date', header: 'Date', sortable: true },
+  { key: 'route', header: 'Route' },
+  { key: 'earning', header: 'Earning (₹)', align: 'right', sortable: true },
+  {
+    key: 'status',
+    header: 'Status',
+    render: (row) => <StatusBadge status={row.status} />,
+  },
+];
 
 function CompletedEarningsPage() {
   return (
@@ -9,9 +23,11 @@ function CompletedEarningsPage() {
         subtitle="Review your completed deliveries and payout breakdown."
       />
 
-      <Card title="Earnings History">
-        <p className="text-muted">Completed delivery payouts will display here.</p>
-      </Card>
+      <DataTable
+        columns={EARNINGS_COLUMNS}
+        data={MOCK_DELIVERY_EARNINGS}
+        ariaLabel="Completed deliveries and earnings"
+      />
     </div>
   );
 }

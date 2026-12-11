@@ -1,6 +1,30 @@
 import PageHeader from '../../components/common/PageHeader';
-import Card from '../../components/common/Card';
-import Badge from '../../components/common/Badge';
+import DataTable from '../../components/common/DataTable';
+import StatusBadge from '../../components/common/StatusBadge';
+import Button from '../../components/common/Button';
+import { MOCK_SHOP_ORDERS } from '../../data/mockData';
+
+const ORDER_COLUMNS = [
+  { key: 'id', header: 'Order ID', sortable: true },
+  { key: 'customer', header: 'Customer' },
+  { key: 'items', header: 'Items', align: 'center' },
+  { key: 'total', header: 'Total (₹)', align: 'right' },
+  {
+    key: 'status',
+    header: 'Status',
+    render: (row) => <StatusBadge status={row.status} />,
+  },
+  {
+    key: 'actions',
+    header: 'Update',
+    align: 'right',
+    render: (row) => (
+      <Button size="sm" variant="outline">
+        {row.status === 'placed' ? 'Accept' : 'Mark Packed'}
+      </Button>
+    ),
+  },
+];
 
 function ShopOrdersPage() {
   return (
@@ -10,13 +34,11 @@ function ShopOrdersPage() {
         subtitle="Accept or reject incoming orders, pack accepted orders, and update order status."
       />
 
-      <Card title="Order Fulfillment Queue">
-        <div className="row-wrap">
-          <Badge variant="warning">Pending Acceptance</Badge>
-          <Badge variant="info">Accepted (To Pack)</Badge>
-          <Badge variant="success">Packed (Ready for Pickup)</Badge>
-        </div>
-      </Card>
+      <DataTable
+        columns={ORDER_COLUMNS}
+        data={MOCK_SHOP_ORDERS}
+        ariaLabel="Shop order queue"
+      />
     </div>
   );
 }

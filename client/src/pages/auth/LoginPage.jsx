@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
+import Dropdown from '../../components/common/Dropdown';
 import Button from '../../components/common/Button';
 import { ROLES } from '../../constants/roles';
 import './AuthPages.css';
@@ -12,6 +13,13 @@ const ROLE_DEFAULT_ROUTES = {
   [ROLES.SHOPKEEPER]: '/shopkeeper',
   [ROLES.DELIVERY]: '/delivery',
 };
+
+const ROLE_OPTIONS = [
+  { label: 'Customer', value: ROLES.CUSTOMER },
+  { label: 'Shopkeeper', value: ROLES.SHOPKEEPER },
+  { label: 'Delivery Partner', value: ROLES.DELIVERY },
+  { label: 'Admin', value: ROLES.ADMIN },
+];
 
 function LoginPage() {
   const navigate = useNavigate();
@@ -34,7 +42,7 @@ function LoginPage() {
             id="login-email"
             label="Email"
             type="email"
-            placeholder="you@example.com"
+            placeholder="niket@example.com"
             required
           />
           <Input
@@ -44,22 +52,13 @@ function LoginPage() {
             placeholder="Enter password"
             required
           />
-          <div className="field">
-            <label className="field-label" htmlFor="login-role">
-              Portal Role (Preview)
-            </label>
-            <select
-              id="login-role"
-              className="field-input"
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-            >
-              <option value={ROLES.CUSTOMER}>Customer</option>
-              <option value={ROLES.SHOPKEEPER}>Shopkeeper</option>
-              <option value={ROLES.DELIVERY}>Delivery Partner</option>
-              <option value={ROLES.ADMIN}>Admin</option>
-            </select>
-          </div>
+          <Dropdown
+            id="login-role"
+            label="Portal Role (Preview)"
+            options={ROLE_OPTIONS}
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+          />
           <Button type="submit" fullWidth>
             Continue to Portal
           </Button>

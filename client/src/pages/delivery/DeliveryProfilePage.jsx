@@ -1,7 +1,13 @@
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
+import Dropdown from '../../components/common/Dropdown';
 import Button from '../../components/common/Button';
+
+const AVAILABILITY_OPTIONS = [
+  { label: 'Available', value: 'available' },
+  { label: 'Offline', value: 'offline' },
+];
 
 function DeliveryProfilePage() {
   return (
@@ -16,15 +22,12 @@ function DeliveryProfilePage() {
           <Input id="dp-name" label="Full Name" placeholder="Rohan Verma" />
           <Input id="dp-phone" label="Phone Number" type="tel" placeholder="+91 98765 00000" />
           <Input id="dp-vehicle" label="Vehicle Number" placeholder="MH-12-AB-1234" />
-          <div className="field">
-            <label className="field-label" htmlFor="dp-availability">
-              Availability
-            </label>
-            <select id="dp-availability" className="field-input">
-              <option value="available">Available</option>
-              <option value="offline">Offline</option>
-            </select>
-          </div>
+          <Dropdown
+            id="dp-availability"
+            label="Availability"
+            options={AVAILABILITY_OPTIONS}
+            defaultValue="available"
+          />
           <div>
             <Button type="submit">Update Profile</Button>
           </div>

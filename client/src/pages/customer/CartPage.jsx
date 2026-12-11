@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
+import EmptyState from '../../components/common/EmptyState';
 
 function CartPage() {
   return (
@@ -12,14 +13,16 @@ function CartPage() {
       />
 
       <div className="grid grid-2">
-        <Card title="Cart Items" subtitle="Items added from the catalog will be listed here.">
-          <p className="text-muted">Your cart is currently empty.</p>
-          <div style={{ marginTop: '1rem' }}>
+        <EmptyState
+          icon="🛒"
+          title="Your cart is currently empty"
+          description="Items added from the catalog will be listed here."
+          action={
             <Link to="/products">
               <Button variant="outline">Browse Groceries</Button>
             </Link>
-          </div>
-        </Card>
+          }
+        />
 
         <Card title="Order Summary" subtitle="Item total, discounts, and checkout action.">
           <div className="stack-sm">

@@ -1,6 +1,29 @@
 import PageHeader from '../../components/common/PageHeader';
-import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
+import DataTable from '../../components/common/DataTable';
+import StatusBadge from '../../components/common/StatusBadge';
+import { MOCK_SHOPKEEPER_CATALOG } from '../../data/mockData';
+
+const CATALOG_COLUMNS = [
+  { key: 'name', header: 'Product', sortable: true },
+  { key: 'category', header: 'Category' },
+  { key: 'mrp', header: 'MRP (₹)', align: 'right' },
+  {
+    key: 'access',
+    header: 'Permission',
+    render: (row) => <StatusBadge status={row.access} />,
+  },
+  {
+    key: 'action',
+    header: 'Action',
+    align: 'right',
+    render: (row) => (
+      <Button size="sm" variant="outline">
+        {row.access === 'approved' ? 'Accept to Store' : 'Request Permission'}
+      </Button>
+    ),
+  },
+];
 
 function CatalogAccessPage() {
   return (
@@ -11,12 +34,11 @@ function CatalogAccessPage() {
         actions={<Button variant="outline">Request Selling Permission</Button>}
       />
 
-      <Card
-        title="Available Master Products"
-        subtitle="Accepting a product adds it to your shop inventory so you can set pricing and stock."
-      >
-        <p className="text-muted">Admin catalog items will list here.</p>
-      </Card>
+      <DataTable
+        columns={CATALOG_COLUMNS}
+        data={MOCK_SHOPKEEPER_CATALOG}
+        ariaLabel="Shopkeeper catalog access"
+      />
     </div>
   );
 }
