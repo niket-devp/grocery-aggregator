@@ -16,6 +16,7 @@ const STATUS_VARIANT_MAP = {
   replaced: 'success',
   completed: 'success',
   active: 'success',
+  deactive: 'danger',
   approved: 'success',
   available: 'success',
   in_stock: 'success',

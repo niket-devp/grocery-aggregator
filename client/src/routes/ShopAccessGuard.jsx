@@ -1,15 +1,40 @@
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
 import Notification from '../components/common/Notification';
 import { useShopAccess } from '../context/ShopAccessContext';
 
 function ShopAccessGuard() {
-  const { isShopkeeperApproved, submittedRequest } = useShopAccess();
+  const navigate = useNavigate();
+  const {
+    isShopkeeperAuthenticated,
+    isShopkeeperApproved,
+    loggedInShop,
+    logoutShopkeeper,
+  } = useShopAccess();
+
+  if (!isShopkeeperAuthenticated) {
+    return <Navigate to="/shopkeeper/login" replace />;
+  }
 
   if (isShopkeeperApproved) {
     return <Outlet />;
   }
+
+  const isPending = loggedInShop?.status === 'pending';
+  const isDeactive = loggedInShop?.status === 'deactive';
+
+  const notifVariant = isDeactive ? 'danger' : isPending ? 'warning' : 'info';
+  const notifTitle = isDeactive
+    ? 'Store Deactivated'
+    : isPending
+      ? 'Waiting for Admin Approval'
+      : 'Shop Registration Required';
+  const notifMessage = isDeactive
+    ? `Your shop account (${loggedInShop.email}) has been marked deactive by Admin.`
+    : isPending
+      ? `Your shop request for ${loggedInShop.email} is still pending Admin verification.`
+      : 'Submit your shop details first. Once Admin approves your request, /shopkeeper will unlock.';
 
   return (
     <div className="container" style={{ padding: '3rem 1rem', maxWidth: '580px' }}>
@@ -19,28 +44,27 @@ function ShopAccessGuard() {
       >
         <div className="stack-md">
           <Notification
-            variant={submittedRequest ? 'warning' : 'info'}
-            title={
-              submittedRequest
-                ? 'Waiting for Admin Approval'
-                : 'Shop Registration Required'
-            }
-            message={
-              submittedRequest
-                ? `Request for ${submittedRequest.owner} (${submittedRequest.city}) is currently pending Admin verification.`
-                : 'Submit your shop details first. Once Admin approves your request, /shopkeeper will unlock.'
-            }
+            variant={notifVariant}
+            title={notifTitle}
+            message={notifMessage}
           />
 
           <div className="row-wrap">
             <Link to="/register-shop">
-              <Button>
-                {submittedRequest ? 'View Request Status' : 'Register Your Shop'}
-              </Button>
+              <Button>Register Your Shop</Button>
             </Link>
             <Link to="/">
               <Button variant="secondary">Back to Storefront</Button>
             </Link>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                logoutShopkeeper();
+                navigate('/shopkeeper/login');
+              }}
+            >
+              Try Another Account
+            </Button>
           </div>
         </div>
       </Card>

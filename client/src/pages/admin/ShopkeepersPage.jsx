@@ -9,11 +9,19 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import Input from '../../components/common/Input';
 import SearchBar from '../../components/common/SearchBar';
 import Dropdown from '../../components/common/Dropdown';
+import Notification from '../../components/common/Notification';
 import { useShopAccess } from '../../context/ShopAccessContext';
 
 const STATUS_FILTER_OPTIONS = [
   { label: 'Active', value: 'active' },
+  { label: 'Deactive', value: 'deactive' },
   { label: 'Pending Approval', value: 'pending' },
+];
+
+const STORE_STATE_OPTIONS = [
+  { label: 'Active', value: 'active' },
+  { label: 'Deactive', value: 'deactive' },
+  { label: 'Pending', value: 'pending' },
 ];
 
 function ShopkeepersPage() {
@@ -27,14 +35,18 @@ function ShopkeepersPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [feedback, setFeedback] = useState('');
 
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingShop, setEditingShop] = useState(null);
   const [shopName, setShopName] = useState('');
   const [ownerName, setOwnerName] = useState('');
+  const [shopEmail, setShopEmail] = useState('');
   const [city, setCity] = useState('');
+  const [shopStatus, setShopStatus] = useState('active');
   const [formError, setFormError] = useState('');
 
+  const [detailTarget, setDetailTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const filteredShops = useMemo(() => {
@@ -54,7 +66,9 @@ function ShopkeepersPage() {
     setEditingShop(null);
     setShopName('');
     setOwnerName('');
+    setShopEmail('');
     setCity('');
+    setShopStatus('active');
     setFormError('');
     setFormModalOpen(true);
   };
@@ -63,7 +77,9 @@ function ShopkeepersPage() {
     setEditingShop(shop);
     setShopName(shop.name);
     setOwnerName(shop.owner);
+    setShopEmail(shop.email || '');
     setCity(shop.city);
+    setShopStatus(shop.status || 'active');
     setFormError('');
     setFormModalOpen(true);
   };
@@ -79,17 +95,27 @@ function ShopkeepersPage() {
       updateShopRequest(editingShop.id, {
         name: shopName.trim(),
         owner: ownerName.trim(),
+        email: shopEmail.trim().toLowerCase(),
         city: city.trim(),
+        status: shopStatus,
       });
+      setFeedback(`Updated ${shopName.trim()} (${shopStatus}).`);
     } else {
       addShopkeeperDirect({
         name: shopName.trim(),
         owner: ownerName.trim(),
+        email: shopEmail.trim(),
         city: city.trim(),
       });
+      setFeedback(`Added ${shopName.trim()}.`);
     }
 
     setFormModalOpen(false);
+  };
+
+  const handleStateChange = (shop, nextState) => {
+    updateShopRequest(shop.id, { status: nextState });
+    setFeedback(`Updated ${shop.name} store state to ${nextState}.`);
   };
 
   const columns = [
@@ -102,6 +128,25 @@ function ShopkeepersPage() {
       render: (row) => <StatusBadge status={row.status} />,
     },
     {
+      key: 'stateControl',
+      header: 'Store State',
+      render: (row) => (
+        <select
+          className="field-input"
+          style={{ width: 'auto', minWidth: '115px', padding: '0.3rem 0.5rem' }}
+          aria-label={`Store state for ${row.name}`}
+          value={row.status}
+          onChange={(e) => handleStateChange(row, e.target.value)}
+        >
+          {STORE_STATE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      ),
+    },
+    {
       key: 'actions',
       header: 'Actions',
       align: 'right',
@@ -111,11 +156,17 @@ function ShopkeepersPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => approveShopRequest(row.id)}
+              onClick={() => {
+                approveShopRequest(row.id);
+                setFeedback(`Approved ${row.name} (active).`);
+              }}
             >
               Approve
             </Button>
           )}
+          <Button variant="secondary" size="sm" onClick={() => setDetailTarget(row)}>
+            View
+          </Button>
           <Button variant="secondary" size="sm" onClick={() => openEditModal(row)}>
             Edit
           </Button>
@@ -131,9 +182,13 @@ function ShopkeepersPage() {
     <div className="stack-lg">
       <PageHeader
         title="Shopkeeper Management"
-        subtitle="Add, edit, remove, and approve shopkeepers to grant /shopkeeper portal access."
+        subtitle="Add, edit, remove, and update store states (active, deactive, pending) for shopkeepers."
         actions={<Button onClick={openAddModal}>Add Shopkeeper</Button>}
       />
+
+      {feedback && (
+        <Notification variant="success" message={feedback} onDismiss={() => setFeedback('')} />
+      )}
 
       <Card>
         <div className="grid grid-2">
@@ -186,6 +241,14 @@ function ShopkeepersPage() {
             required
           />
           <Input
+            id="admin-shop-email"
+            label="Shopkeeper Email"
+            type="email"
+            placeholder="owner@shop.in"
+            value={shopEmail}
+            onChange={(e) => setShopEmail(e.target.value)}
+          />
+          <Input
             id="admin-shop-city"
             label="Location"
             placeholder="Pune (411001)"
@@ -194,6 +257,15 @@ function ShopkeepersPage() {
             error={formError}
             required
           />
+          {editingShop && (
+            <Dropdown
+              id="admin-shop-state"
+              label="Store State"
+              options={STORE_STATE_OPTIONS}
+              value={shopStatus}
+              onChange={(e) => setShopStatus(e.target.value)}
+            />
+          )}
           <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
             <Button variant="secondary" onClick={() => setFormModalOpen(false)}>
               Cancel
@@ -201,6 +273,50 @@ function ShopkeepersPage() {
             <Button type="submit">{editingShop ? 'Update Shopkeeper' : 'Save Shopkeeper'}</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(detailTarget)}
+        onClose={() => setDetailTarget(null)}
+        title={detailTarget ? `Shop Details — ${detailTarget.name}` : 'Shop Details'}
+      >
+        {detailTarget && (
+          <div className="stack-sm">
+            <div className="row-between">
+              <span className="text-muted">Owner</span>
+              <strong>{detailTarget.owner}</strong>
+            </div>
+            <div className="row-between">
+              <span className="text-muted">Email</span>
+              <span>{detailTarget.email || '—'}</span>
+            </div>
+            <div className="row-between">
+              <span className="text-muted">Phone</span>
+              <span>{detailTarget.phone || '—'}</span>
+            </div>
+            <div className="row-between">
+              <span className="text-muted">GST Number</span>
+              <span>{detailTarget.gstNumber || '—'}</span>
+            </div>
+            <div className="row-between">
+              <span className="text-muted">License No.</span>
+              <span>{detailTarget.licenseNumber || '—'}</span>
+            </div>
+            <div className="row-between">
+              <span className="text-muted">Address</span>
+              <span>
+                {detailTarget.address ? `${detailTarget.address}, ` : ''}
+                {detailTarget.city}
+              </span>
+            </div>
+            <div className="row-between">
+              <span className="text-muted">Photo / Document</span>
+              <span>
+                {detailTarget.photoName || '—'} / {detailTarget.documentName || '—'}
+              </span>
+            </div>
+          </div>
+        )}
       </Modal>
 
       <ConfirmDialog

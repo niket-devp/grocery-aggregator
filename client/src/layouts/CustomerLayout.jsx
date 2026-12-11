@@ -7,6 +7,7 @@ import Footer from '../components/layout/Footer';
 import PincodeBar from '../components/domain/PincodeBar';
 import { PincodeProvider } from '../context/PincodeContext';
 import { CustomerProvider, useCustomer } from '../context/CustomerContext';
+import { useShopkeeperAccess } from '../context/ShopAccessContext';
 import './CustomerLayout.css';
 
 const FOOTER_PORTAL_LINKS = [
@@ -15,6 +16,12 @@ const FOOTER_PORTAL_LINKS = [
 
 function CustomerLayoutContent() {
   const { customer, isAuthenticated, logoutCustomer, cartTotals } = useCustomer();
+  const shopAccess = useShopkeeperAccess();
+  const unreadCount = isAuthenticated
+    ? (shopAccess?.notifications || []).filter(
+        (n) => !n.read && (!n.recipientEmail || n.recipientEmail === customer.email.toLowerCase())
+      ).length
+    : 0;
 
   return (
     <div className="customer-shell">
@@ -52,6 +59,11 @@ function CustomerLayoutContent() {
             </Link>
             {isAuthenticated ? (
               <>
+                <Link to="/notifications">
+                  <Button variant="outline" size="sm">
+                    Alerts ({unreadCount})
+                  </Button>
+                </Link>
                 <Link to="/profile">
                   <Button variant="secondary" size="sm">
                     {customer.name.split(' ')[0]}

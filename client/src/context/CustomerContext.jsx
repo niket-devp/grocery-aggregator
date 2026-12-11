@@ -86,34 +86,66 @@ export function groupCartByShop(cartItems) {
   }));
 }
 
+const CUSTOMER_AUTH_KEY = 'freshcart-customer-auth';
+
+function loadAuthSession() {
+  const fallback = { customer: mockCustomerData.defaultCustomer, isAuthenticated: false };
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.sessionStorage?.getItem(CUSTOMER_AUTH_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return {
+      customer: parsed.customer || mockCustomerData.defaultCustomer,
+      isAuthenticated: Boolean(parsed.isAuthenticated),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export function CustomerProvider({ children }) {
-  const [customer, setCustomer] = useState(() => mockCustomerData.defaultCustomer);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const initialAuth = loadAuthSession();
+  const [customer, setCustomer] = useState(initialAuth.customer);
+  const [isAuthenticated, setIsAuthenticated] = useState(initialAuth.isAuthenticated);
   const [cartItems, setCartItems] = useState([]);
   const [orders, setOrders] = useState(() => mockCustomerData.initialOrders);
   const [ratings, setRatings] = useState(() => mockCustomerData.initialRatings);
 
+  const persistAuth = (nextCustomer, nextAuth) => {
+    setCustomer(nextCustomer);
+    setIsAuthenticated(nextAuth);
+    try {
+      window.sessionStorage?.setItem(
+        CUSTOMER_AUTH_KEY,
+        JSON.stringify({ customer: nextCustomer, isAuthenticated: nextAuth })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
   const loginCustomer = ({ email, name }) => {
-    setCustomer((prev) => ({
-      ...prev,
-      email: email || prev.email,
-      name: name || prev.name,
-    }));
-    setIsAuthenticated(true);
+    const nextCustomer = {
+      ...customer,
+      email: email || customer.email,
+      name: name || customer.name,
+    };
+    persistAuth(nextCustomer, true);
   };
 
   const registerCustomer = ({ name, email, phone }) => {
-    setCustomer((prev) => ({
-      ...prev,
-      name: name || prev.name,
-      email: email || prev.email,
-      phone: phone || prev.phone,
-    }));
-    setIsAuthenticated(true);
+    const nextCustomer = {
+      ...customer,
+      name: name || customer.name,
+      email: email || customer.email,
+      phone: phone || customer.phone,
+    };
+    persistAuth(nextCustomer, false);
   };
 
   const logoutCustomer = () => {
-    setIsAuthenticated(false);
+    persistAuth(customer, false);
   };
 
   const updateProfile = (updates) => {

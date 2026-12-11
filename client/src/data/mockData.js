@@ -40,9 +40,9 @@ export const MOCK_SHOP_STOCK = [
 ];
 
 export const MOCK_SHOPKEEPERS = [
-  { id: 'sk-1', name: 'Green Valley Mart', owner: 'Ramesh Patel', city: 'Pune (411001)', status: 'active' },
-  { id: 'sk-2', name: 'FreshBasket Hub', owner: 'Sneha Kulkarni', city: 'Pune (411001)', status: 'pending' },
-  { id: 'sk-3', name: 'Marine Mart', owner: 'Vikram Joshi', city: 'Mumbai (400001)', status: 'active' },
+  { id: 'sk-1', name: 'Green Valley Mart', owner: 'Ramesh Patel', email: 'ramesh@greenvalleymart.in', city: 'Pune (411001)', status: 'active' },
+  { id: 'sk-2', name: 'FreshBasket Hub', owner: 'Sneha Kulkarni', email: 'sneha@freshbaskethub.in', city: 'Pune (411001)', status: 'pending' },
+  { id: 'sk-3', name: 'Marine Mart', owner: 'Vikram Joshi', email: 'vikram@marinemart.in', city: 'Mumbai (400001)', status: 'active' },
 ];
 
 export const MOCK_MASTER_PRODUCTS = [

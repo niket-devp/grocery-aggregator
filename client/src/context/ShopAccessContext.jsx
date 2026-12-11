@@ -4,22 +4,38 @@ import { MOCK_SHOPKEEPERS } from '../data/mockData';
 const STORAGE_KEY = 'freshcart-shop-access';
 const ShopAccessContext = createContext(null);
 
+function buildShopCredentials(item) {
+  const base = (item.owner || item.name || 'shop')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 10) || 'shop';
+  const suffix = String(item.id).replace(/[^a-z0-9]/gi, '').slice(-4) || '1001';
+  return {
+    username: item.username || `shop_${base}_${suffix}`,
+    generatedPassword: item.generatedPassword || `Fresh@${suffix}`,
+  };
+}
+
 function loadInitialState() {
   const defaultState = {
     shopRequests: MOCK_SHOPKEEPERS,
     submittedRequestId: null,
+    loggedInShopEmail: '',
+    notifications: [],
   };
   if (typeof window === 'undefined') return defaultState;
   try {
     const raw = window.sessionStorage?.getItem(STORAGE_KEY);
     if (!raw) return defaultState;
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed.shopRequests)) {
-      return {
-        shopRequests: parsed.shopRequests,
-        submittedRequestId: parsed.submittedRequestId || null,
-      };
-    }
+    return {
+      shopRequests: Array.isArray(parsed.shopRequests)
+        ? parsed.shopRequests
+        : MOCK_SHOPKEEPERS,
+      submittedRequestId: parsed.submittedRequestId || null,
+      loggedInShopEmail: parsed.loggedInShopEmail || '',
+      notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+    };
   } catch {
     // Ignore invalid storage data
   }
@@ -38,19 +54,43 @@ export function ShopAccessProvider({ children }) {
     }
   };
 
-  const submitShopRequest = ({ name, phone, email, location }) => {
+  const submitShopRequest = ({
+    name,
+    shopName,
+    phone,
+    email,
+    submittedByEmail = '',
+    gstNumber,
+    licenseNumber = '',
+    address,
+    city,
+    pincode,
+    photoName = '',
+    documentName = '',
+    location,
+  }) => {
     const id = `req-${Date.now()}`;
+    const normalizedEmail = email.trim().toLowerCase();
+    const resolvedLocation = location || `${city}, ${pincode}`;
     const newEntry = {
       id,
-      name: `${name}'s Shop`,
-      owner: name,
+      name: (shopName || `${name}'s Shop`).trim(),
+      owner: name.trim(),
       phone: `+91 ${phone}`,
-      email,
-      city: location,
+      email: normalizedEmail,
+      submittedByEmail: (submittedByEmail || normalizedEmail).trim().toLowerCase(),
+      gstNumber: (gstNumber || '').trim().toUpperCase(),
+      licenseNumber: licenseNumber.trim(),
+      address: (address || '').trim(),
+      city: resolvedLocation,
+      pincode: (pincode || '').trim(),
+      photoName,
+      documentName,
       status: 'pending',
     };
 
     const nextState = {
+      ...state,
       shopRequests: [newEntry, ...state.shopRequests],
       submittedRequestId: id,
     };
@@ -58,29 +98,79 @@ export function ShopAccessProvider({ children }) {
     return newEntry;
   };
 
+  const applyApprovalWithNotification = (requests, notifications, id, updates = {}) => {
+    let generatedNotification = null;
+
+    const nextRequests = requests.map((item) => {
+      if (item.id !== id) return item;
+      const nextStatus = updates.status ?? 'active';
+      const becameActive = nextStatus === 'active' && item.status !== 'active';
+
+      if (!becameActive) {
+        return { ...item, ...updates, status: nextStatus };
+      }
+
+      const creds = buildShopCredentials(item);
+      const updated = {
+        ...item,
+        ...updates,
+        status: 'active',
+        username: creds.username,
+        generatedPassword: creds.generatedPassword,
+      };
+
+      generatedNotification = {
+        id: `notif-${Date.now()}-${id}`,
+        recipientEmail: (item.submittedByEmail || item.email || '').toLowerCase(),
+        shopId: item.id,
+        shopName: updated.name,
+        username: creds.username,
+        password: creds.generatedPassword,
+        title: `Shop Approved — ${updated.name}`,
+        message: `Your shop request has been approved by Admin. Sign in at /shopkeeper/login using Username: ${creds.username} and Password: ${creds.generatedPassword}.`,
+        createdAt: new Date().toISOString().slice(0, 10),
+        read: false,
+      };
+
+      return updated;
+    });
+
+    const nextNotifications = generatedNotification
+      ? [generatedNotification, ...notifications]
+      : notifications;
+
+    return { nextRequests, nextNotifications };
+  };
+
   const approveShopRequest = (id) => {
-    const nextRequests = state.shopRequests.map((item) =>
-      item.id === id ? { ...item, status: 'active' } : item
+    const { nextRequests, nextNotifications } = applyApprovalWithNotification(
+      state.shopRequests,
+      state.notifications,
+      id,
+      { status: 'active' }
     );
     persist({
       ...state,
       shopRequests: nextRequests,
+      notifications: nextNotifications,
     });
   };
 
   const removeShopRequest = (id) => {
     const nextRequests = state.shopRequests.filter((item) => item.id !== id);
     persist({
+      ...state,
       shopRequests: nextRequests,
       submittedRequestId: state.submittedRequestId === id ? null : state.submittedRequestId,
     });
   };
 
-  const addShopkeeperDirect = ({ name, owner, city }) => {
+  const addShopkeeperDirect = ({ name, owner, email = '', city }) => {
     const entry = {
       id: `sk-${Date.now()}`,
       name,
       owner,
+      email: email.trim().toLowerCase(),
       city,
       status: 'active',
     };
@@ -91,20 +181,85 @@ export function ShopAccessProvider({ children }) {
   };
 
   const updateShopRequest = (id, updates) => {
-    const nextRequests = state.shopRequests.map((item) =>
-      item.id === id ? { ...item, ...updates } : item
+    const { nextRequests, nextNotifications } = applyApprovalWithNotification(
+      state.shopRequests,
+      state.notifications,
+      id,
+      updates
     );
     persist({
       ...state,
       shopRequests: nextRequests,
+      notifications: nextNotifications,
+    });
+  };
+
+  const loginShopkeeper = ({ identifier, email, password = '' }) => {
+    const rawId = (identifier || email || '').trim().toLowerCase();
+    const matchedShop = state.shopRequests.find(
+      (item) =>
+        (item.username && item.username.toLowerCase() === rawId) ||
+        (item.email && item.email.toLowerCase() === rawId)
+    );
+
+    if (matchedShop && matchedShop.generatedPassword && password !== matchedShop.generatedPassword) {
+      return { ok: false, reason: 'invalid_password', shop: matchedShop };
+    }
+
+    const identityKey = matchedShop ? (matchedShop.email || matchedShop.username) : rawId;
+    persist({
+      ...state,
+      loggedInShopEmail: identityKey,
+    });
+
+    if (matchedShop && matchedShop.status === 'active') {
+      return { ok: true, shop: matchedShop };
+    }
+    return {
+      ok: false,
+      reason: matchedShop?.status || 'unregistered',
+      shop: matchedShop || null,
+    };
+  };
+
+  const logoutShopkeeper = () => {
+    persist({
+      ...state,
+      loggedInShopEmail: '',
+    });
+  };
+
+  const markNotificationRead = (notifId) => {
+    persist({
+      ...state,
+      notifications: state.notifications.map((n) =>
+        n.id === notifId ? { ...n, read: true } : n
+      ),
+    });
+  };
+
+  const dismissNotification = (notifId) => {
+    persist({
+      ...state,
+      notifications: state.notifications.filter((n) => n.id !== notifId),
     });
   };
 
   const submittedRequest =
     state.shopRequests.find((item) => item.id === state.submittedRequestId) || null;
 
+  const loggedInShop = state.loggedInShopEmail
+    ? state.shopRequests.find(
+        (item) =>
+          (item.email && item.email.toLowerCase() === state.loggedInShopEmail.toLowerCase()) ||
+          (item.username && item.username.toLowerCase() === state.loggedInShopEmail.toLowerCase())
+      ) || null
+    : null;
+
+  const isShopkeeperAuthenticated = Boolean(state.loggedInShopEmail);
+
   const isShopkeeperApproved = Boolean(
-    submittedRequest && submittedRequest.status === 'active'
+    isShopkeeperAuthenticated && loggedInShop && loggedInShop.status === 'active'
   );
 
   return (
@@ -112,17 +267,29 @@ export function ShopAccessProvider({ children }) {
       value={{
         shopRequests: state.shopRequests,
         submittedRequest,
+        loggedInShopEmail: state.loggedInShopEmail,
+        loggedInShop,
+        isShopkeeperAuthenticated,
         isShopkeeperApproved,
+        notifications: state.notifications,
         submitShopRequest,
         approveShopRequest,
         removeShopRequest,
         addShopkeeperDirect,
         updateShopRequest,
+        loginShopkeeper,
+        logoutShopkeeper,
+        markNotificationRead,
+        dismissNotification,
       }}
     >
       {children}
     </ShopAccessContext.Provider>
   );
+}
+
+export function useShopkeeperAccess() {
+  return useContext(ShopAccessContext);
 }
 
 export function useShopAccess() {

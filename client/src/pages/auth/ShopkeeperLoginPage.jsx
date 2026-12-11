@@ -1,0 +1,104 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import Card from '../../components/common/Card';
+import Input from '../../components/common/Input';
+import Button from '../../components/common/Button';
+import Notification from '../../components/common/Notification';
+import { useShopAccess } from '../../context/ShopAccessContext';
+import './AuthPages.css';
+
+function ShopkeeperLoginPage() {
+  const navigate = useNavigate();
+  const { loginShopkeeper } = useShopAccess();
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState({});
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    const nextErrors = {};
+    if (!identifier.trim()) {
+      nextErrors.identifier = 'Enter your shopkeeper username or email';
+    }
+    if (password.trim().length < 6) {
+      nextErrors.password = 'Password must be at least 6 characters';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    const result = loginShopkeeper({
+      identifier: identifier.trim(),
+      password: password.trim(),
+    });
+
+    if (result.reason === 'invalid_password') {
+      setErrors({
+        password: 'Invalid password. Check your Notifications section for the generated password.',
+      });
+      return;
+    }
+
+    setErrors({});
+    navigate('/shopkeeper');
+  };
+
+  return (
+    <div className="auth-wrapper">
+      <Card
+        className="auth-card"
+        title="Shopkeeper Sign In"
+        subtitle="Sign in with the Shopkeeper username and password sent to your Notifications after Admin approval."
+      >
+        <div className="stack-md">
+          <Notification
+            variant="info"
+            message="Approved shopkeepers receive their Username & Password in Notifications. Demo pre-approved email: ramesh@greenvalleymart.in."
+          />
+
+          <form className="stack-md" onSubmit={handleSubmit} noValidate autoComplete="off">
+            <Input
+              id="shopkeeper-login-identifier"
+              label="Shopkeeper Username or Email"
+              type="text"
+              placeholder="shop_owner_1234 or email"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              error={errors.identifier}
+              required
+            />
+            <Input
+              id="shopkeeper-login-password"
+              label="Password"
+              type="password"
+              placeholder="Enter generated password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              error={errors.password}
+              required
+            />
+            <Button type="submit" fullWidth>
+              Sign In to Shopkeeper Panel
+            </Button>
+          </form>
+
+          <div className="auth-role-links">
+            <span className="text-muted">
+              New shopkeeper? <Link to="/register-shop">Register Your Shop</Link>
+            </span>
+            <Link to="/notifications" className="text-muted">
+              Check Notifications for Credentials
+            </Link>
+            <Link to="/" className="text-muted">
+              Back to Storefront
+            </Link>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+export default ShopkeeperLoginPage;
