@@ -1,120 +1,19 @@
-export const MOCK_CATEGORIES = [
-  { id: 'fruits-veg', name: 'Fruits & Veg', icon: '🥬', itemCount: 42 },
-  { id: 'dairy', name: 'Dairy & Bakery', icon: '🥛', itemCount: 28 },
-  { id: 'staples', name: 'Staples & Grains', icon: '🌾', itemCount: 35 },
-  { id: 'beverages', name: 'Beverages', icon: '🧃', itemCount: 19 },
-];
+import mockCustomerData from './mockCustomerData.json';
 
-export const MOCK_PRODUCTS = [
-  {
-    id: 'prod-1',
-    name: 'Organic Farm Milk',
-    category: 'dairy',
-    unit: '1 L',
-    price: 64,
-    mrp: 72,
-    discountPercent: 11,
-    rating: 4.7,
-    stock: 24,
-    shopName: 'Green Valley Mart',
-    emoji: '🥛',
-  },
-  {
-    id: 'prod-2',
-    name: 'Fresh Shimla Apples',
-    category: 'fruits-veg',
-    unit: '1 kg',
-    price: 149,
-    mrp: 180,
-    discountPercent: 17,
-    rating: 4.5,
-    stock: 4,
-    shopName: 'FreshBasket Hub',
-    emoji: '🍎',
-  },
-  {
-    id: 'prod-3',
-    name: 'Basmati Rice Premium',
-    category: 'staples',
-    unit: '5 kg',
-    price: 499,
-    mrp: 560,
-    discountPercent: 11,
-    rating: 4.8,
-    stock: 15,
-    shopName: 'Green Valley Mart',
-    emoji: '🍚',
-  },
-  {
-    id: 'prod-4',
-    name: 'Cold Pressed Orange Juice',
-    category: 'beverages',
-    unit: '500 ml',
-    price: 95,
-    mrp: 110,
-    discountPercent: 14,
-    rating: 4.3,
-    stock: 0,
-    shopName: 'City Fresh Store',
-    emoji: '🍊',
-  },
-];
+export const MOCK_CATEGORIES = mockCustomerData.categories;
+
+export const MOCK_PRODUCTS = mockCustomerData.productsByPincode['411001'];
 
 // Static UI-validation entries keyed strictly by sample pincode when backend is offline
-export const PREVIEW_PRODUCTS_BY_PINCODE = {
-  '411001': MOCK_PRODUCTS,
-  '400001': [
-    {
-      id: 'mum-1',
-      name: 'Whole Wheat Brown Bread',
-      category: 'dairy',
-      unit: '400 g',
-      price: 48,
-      mrp: 55,
-      discountPercent: 13,
-      rating: 4.6,
-      stock: 18,
-      shopName: 'Marine Mart 400001',
-      emoji: '🍞',
-    },
-    {
-      id: 'mum-2',
-      name: 'Alphonso Mangoes',
-      category: 'fruits-veg',
-      unit: '1 kg',
-      price: 399,
-      mrp: 450,
-      discountPercent: 11,
-      rating: 4.9,
-      stock: 5,
-      shopName: 'Colaba Fresh 400001',
-      emoji: '🥭',
-    },
-  ],
-};
+export const PREVIEW_PRODUCTS_BY_PINCODE = mockCustomerData.productsByPincode;
 
-export const MOCK_CUSTOMER_ORDERS = [
-  {
-    id: 'ORD-1042',
-    date: '2026-12-11',
-    shopName: 'Green Valley Mart',
-    itemsSummary: 'Organic Farm Milk (2), Basmati Rice Premium (1)',
-    total: 627,
-    status: 'out_for_delivery',
-    deliveryPartner: 'Rohan Verma',
-    canRate: false,
-  },
-  {
-    id: 'ORD-1035',
-    date: '2026-12-09',
-    shopName: 'FreshBasket Hub',
-    itemsSummary: 'Fresh Shimla Apples (1)',
-    total: 149,
-    status: 'delivered',
-    deliveryPartner: 'Amit Pawar',
-    canRate: true,
-  },
-];
+export const ALL_MOCK_PRODUCTS = Object.values(mockCustomerData.productsByPincode).flat();
+
+export const MOCK_CUSTOMER_ORDERS = mockCustomerData.initialOrders.map((order) => ({
+  ...order,
+  itemsSummary: order.items.map((item) => `${item.name} (${item.quantity})`).join(', '),
+  canRate: order.status === 'delivered',
+}));
 
 export const MOCK_LOW_STOCK_ALERTS = [
   {

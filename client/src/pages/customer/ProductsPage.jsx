@@ -12,6 +12,7 @@ import Notification from '../../components/common/Notification';
 import Button from '../../components/common/Button';
 import { MOCK_CATEGORIES } from '../../data/mockData';
 import { usePincode } from '../../context/PincodeContext';
+import { useCustomer } from '../../context/CustomerContext';
 import { usePincodeProducts } from '../../hooks/usePincodeProducts';
 
 const CATEGORY_OPTIONS = MOCK_CATEGORIES.map((c) => ({ label: c.name, value: c.id }));
@@ -24,12 +25,13 @@ const SORT_OPTIONS = [
 function ProductsPage() {
   const [searchParams] = useSearchParams();
   const { pincode } = usePincode();
+  const { addToCart, incrementQuantity, decrementQuantity, getCartQuantity } =
+    useCustomer();
   const [searchInput, setSearchInput] = useState(searchParams.get('q') || '');
   const [appliedSearch, setAppliedSearch] = useState(searchParams.get('q') || '');
   const [category, setCategory] = useState(searchParams.get('category') || '');
   const [sortBy, setSortBy] = useState('lowest_price');
   const [page, setPage] = useState(1);
-  const [cartQty, setCartQty] = useState({});
 
   const { products, totalPages, totalItems, loading, isPreviewFallback, queryUrl } =
     usePincodeProducts({
@@ -39,13 +41,6 @@ function ProductsPage() {
       sort: sortBy,
       page,
     });
-
-  const updateQty = (product, delta) => {
-    setCartQty((prev) => ({
-      ...prev,
-      [product.id]: Math.max(0, (prev[product.id] || 0) + delta),
-    }));
-  };
 
   return (
     <div className="stack-lg">
@@ -127,10 +122,11 @@ function ProductsPage() {
                   <ProductCard
                     key={product.id}
                     product={product}
-                    quantity={cartQty[product.id] || 0}
-                    onAdd={(item) => updateQty(item, 1)}
-                    onIncrement={(item) => updateQty(item, 1)}
-                    onDecrement={(item) => updateQty(item, -1)}
+                    detailPath={`/products/${product.id}`}
+                    quantity={getCartQuantity(product.id)}
+                    onAdd={addToCart}
+                    onIncrement={(item) => incrementQuantity(item.id)}
+                    onDecrement={(item) => decrementQuantity(item.id)}
                   />
                 ))}
               </div>

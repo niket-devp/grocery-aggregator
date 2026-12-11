@@ -11,14 +11,16 @@ import EmptyState from '../../components/common/EmptyState';
 import Notification from '../../components/common/Notification';
 import { MOCK_CATEGORIES } from '../../data/mockData';
 import { usePincode } from '../../context/PincodeContext';
+import { useCustomer } from '../../context/CustomerContext';
 import { usePincodeProducts } from '../../hooks/usePincodeProducts';
 
 function HomePage() {
   const navigate = useNavigate();
   const { pincode } = usePincode();
+  const { addToCart, incrementQuantity, decrementQuantity, getCartQuantity, cartTotals } =
+    useCustomer();
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [cartQty, setCartQty] = useState({});
 
   const { products, loading, isPreviewFallback, queryUrl } = usePincodeProducts({
     pincode,
@@ -31,22 +33,20 @@ function HomePage() {
     navigate(trimmed ? `/products?q=${encodeURIComponent(trimmed)}` : '/products');
   };
 
-  const updateQty = (product, delta) => {
-    setCartQty((prev) => ({
-      ...prev,
-      [product.id]: Math.max(0, (prev[product.id] || 0) + delta),
-    }));
-  };
-
   return (
     <div className="stack-lg">
       <PageHeader
         title="Fresh Groceries Delivered Fast"
         subtitle="Enter your pincode to discover products from nearby shops at the lowest available price."
         actions={
-          <Link to="/products">
-            <Button>Browse Products</Button>
-          </Link>
+          <div className="row-wrap">
+            <Link to="/categories">
+              <Button variant="outline">All Categories</Button>
+            </Link>
+            <Link to="/products">
+              <Button>Browse Products</Button>
+            </Link>
+          </div>
         }
       />
 
@@ -66,17 +66,28 @@ function HomePage() {
           value={pincode || 'Not Set'}
           hint={pincode ? 'Querying nearby lowest prices' : 'Enter pincode above'}
         />
-        <StatCard label="Order Tracking" value="Live Status" hint="Placed to Delivered" />
+        <StatCard
+          label="Your Cart"
+          value={`${cartTotals.itemCount} items`}
+          hint={cartTotals.subtotal > 0 ? `Subtotal ₹${cartTotals.subtotal}` : 'Add items to checkout'}
+        />
       </div>
 
       <section className="stack-md">
         <div className="row-between">
           <h2>Shop by Category</h2>
-          {selectedCategory && (
-            <Button variant="ghost" size="sm" onClick={() => setSelectedCategory('')}>
-              Show All
-            </Button>
-          )}
+          <div className="row-wrap">
+            {selectedCategory && (
+              <Button variant="ghost" size="sm" onClick={() => setSelectedCategory('')}>
+                Show All
+              </Button>
+            )}
+            <Link to="/categories">
+              <Button variant="secondary" size="sm">
+                View All Categories
+              </Button>
+            </Link>
+          </div>
         </div>
         <div className="grid grid-4">
           {MOCK_CATEGORIES.map((category) => (
@@ -119,10 +130,11 @@ function HomePage() {
                   <ProductCard
                     key={product.id}
                     product={product}
-                    quantity={cartQty[product.id] || 0}
-                    onAdd={(item) => updateQty(item, 1)}
-                    onIncrement={(item) => updateQty(item, 1)}
-                    onDecrement={(item) => updateQty(item, -1)}
+                    detailPath={`/products/${product.id}`}
+                    quantity={getCartQuantity(product.id)}
+                    onAdd={addToCart}
+                    onIncrement={(item) => incrementQuantity(item.id)}
+                    onDecrement={(item) => decrementQuantity(item.id)}
                   />
                 ))}
               </div>

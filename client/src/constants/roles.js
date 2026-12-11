@@ -8,9 +8,12 @@ export const ROLES = {
 export const ROLE_LINKS = {
   [ROLES.CUSTOMER]: [
     { label: 'Home', to: '/' },
+    { label: 'Categories', to: '/categories' },
     { label: 'Products', to: '/products' },
     { label: 'Cart', to: '/cart' },
     { label: 'My Orders', to: '/orders' },
+    { label: 'Ratings', to: '/ratings' },
+    { label: 'Profile', to: '/profile' },
   ],
   [ROLES.ADMIN]: [
     { label: 'Dashboard', to: '/admin' },

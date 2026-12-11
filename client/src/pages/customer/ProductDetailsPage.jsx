@@ -1,0 +1,190 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import PageHeader from '../../components/common/PageHeader';
+import Card from '../../components/common/Card';
+import Button from '../../components/common/Button';
+import StatusBadge from '../../components/common/StatusBadge';
+import RatingStars from '../../components/common/RatingStars';
+import Input from '../../components/common/Input';
+import Notification from '../../components/common/Notification';
+import EmptyState from '../../components/common/EmptyState';
+import { ALL_MOCK_PRODUCTS } from '../../data/mockData';
+import { useCustomer } from '../../context/CustomerContext';
+
+function ProductDetailsPage() {
+  const { productId } = useParams();
+  const {
+    addToCart,
+    incrementQuantity,
+    decrementQuantity,
+    getCartQuantity,
+    canRateProduct,
+    submitProductRating,
+    getProductRatings,
+  } = useCustomer();
+
+  const product = ALL_MOCK_PRODUCTS.find((item) => item.id === productId);
+  const [selectedStars, setSelectedStars] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [feedback, setFeedback] = useState(null);
+
+  if (!product) {
+    return (
+      <EmptyState
+        title="Product not found"
+        description="This grocery item could not be found in the mock catalog."
+        action={
+          <Link to="/products">
+            <Button>Back to Catalog</Button>
+          </Link>
+        }
+      />
+    );
+  }
+
+  const quantity = getCartQuantity(product.id);
+  const isOutOfStock = product.stock <= 0;
+  const stockStatus = isOutOfStock ? 'out_of_stock' : product.stock <= 5 ? 'low_stock' : 'in_stock';
+  const stockLabel = isOutOfStock ? 'Out of stock' : product.stock <= 5 ? `Only ${product.stock} left` : 'In stock';
+  const eligibleToRate = canRateProduct(product.id);
+  const productReviews = getProductRatings(product.id);
+
+  const handleRatingSubmit = (event) => {
+    event.preventDefault();
+    const result = submitProductRating({
+      productId: product.id,
+      rating: selectedStars,
+      comment: reviewComment,
+    });
+    if (result.ok) {
+      setFeedback({ variant: 'success', text: 'Your product rating has been saved.' });
+      setReviewComment('');
+    } else {
+      setFeedback({ variant: 'warning', text: result.error });
+    }
+  };
+
+  return (
+    <div className="stack-lg">
+      <PageHeader
+        title={product.name}
+        subtitle={`${product.unit} • Sold by ${product.shopName}`}
+        actions={
+          <Link to="/products">
+            <Button variant="secondary" size="sm">
+              Back to Catalog
+            </Button>
+          </Link>
+        }
+      />
+
+      <div className="grid grid-2">
+        <Card>
+          <div className="stack-md">
+            <div className="product-card-media" style={{ height: '240px', fontSize: '5rem' }}>
+              {product.discountPercent > 0 && (
+                <span className="product-card-discount">{product.discountPercent}% OFF</span>
+              )}
+              <span aria-hidden="true">{product.emoji}</span>
+            </div>
+            <div className="row-between">
+              <StatusBadge status={stockStatus}>{stockLabel}</StatusBadge>
+              <div className="row-wrap">
+                <RatingStars value={product.rating} readOnly />
+                <span className="text-muted">({product.reviewCount} reviews)</span>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card title="Product Overview">
+          <div className="stack-md">
+            <p className="text-muted">{product.description}</p>
+
+            <div className="row-wrap">
+              <strong style={{ fontSize: '1.5rem' }}>₹{product.price}</strong>
+              {product.mrp > product.price && (
+                <span className="product-card-mrp">₹{product.mrp}</span>
+              )}
+              {product.discountPercent > 0 && (
+                <StatusBadge variant="success">Save {product.discountPercent}%</StatusBadge>
+              )}
+            </div>
+
+            {quantity > 0 ? (
+              <div className="row-wrap">
+                <Button variant="secondary" onClick={() => decrementQuantity(product.id)}>
+                  −
+                </Button>
+                <strong>{quantity} in cart</strong>
+                <Button
+                  variant="secondary"
+                  disabled={quantity >= product.stock}
+                  onClick={() => incrementQuantity(product.id)}
+                >
+                  +
+                </Button>
+                <Link to="/cart">
+                  <Button>Go to Cart</Button>
+                </Link>
+              </div>
+            ) : (
+              <Button disabled={isOutOfStock} onClick={() => addToCart(product)}>
+                {isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
+              </Button>
+            )}
+          </div>
+        </Card>
+      </div>
+
+      <div className="grid grid-2">
+        <Card title="Customer Reviews">
+          {productReviews.length > 0 ? (
+            <div className="stack-sm">
+              {productReviews.map((rev, idx) => (
+                <div key={`${rev.author}-${idx}`} className="stack-sm" style={{ paddingBottom: '0.75rem', borderBottom: '1px solid var(--color-border)' }}>
+                  <div className="row-between">
+                    <strong>{rev.author}</strong>
+                    <RatingStars value={rev.rating} readOnly />
+                  </div>
+                  <p className="text-muted">{rev.comment || 'Verified purchase rating'}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-muted">No written reviews for this product yet.</p>
+          )}
+        </Card>
+
+        <Card title="Rate This Product">
+          {eligibleToRate ? (
+            <form className="stack-md" onSubmit={handleRatingSubmit}>
+              <div className="field">
+                <span className="field-label">Your Rating</span>
+                <RatingStars value={selectedStars} onChange={setSelectedStars} />
+              </div>
+              <Input
+                label="Review Comment"
+                placeholder="Share quality, freshness, or packaging feedback..."
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+              />
+              {feedback && (
+                <Notification variant={feedback.variant} message={feedback.text} />
+              )}
+              <Button type="submit">Submit Rating</Button>
+            </form>
+          ) : (
+            <Notification
+              variant="info"
+              title="Verified Purchase Required"
+              message="Only customers who have received this product in a delivered order can rate it."
+            />
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export default ProductDetailsPage;

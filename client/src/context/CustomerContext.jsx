@@ -1,0 +1,440 @@
+import { createContext, useContext, useMemo, useState } from 'react';
+import mockCustomerData from '../data/mockCustomerData.json';
+
+const CustomerContext = createContext(null);
+
+export const ORDER_STATUS_STEPS = [
+  'placed',
+  'accepted',
+  'packed',
+  'picked_up',
+  'out_for_delivery',
+  'delivered',
+];
+
+export const RETURN_STATUS_STEPS = [
+  'delivered',
+  'return_requested',
+  'return_approved',
+  'returned',
+];
+
+export const REPLACE_STATUS_STEPS = [
+  'delivered',
+  'replace_requested',
+  'replace_approved',
+  'replaced',
+];
+
+export const SHOP_DELIVERY_PARTNERS = {
+  'Green Valley Mart': 'Rohan Verma',
+  'FreshBasket Hub': 'Amit Pawar',
+  'City Fresh Store': 'Suresh Nair',
+  'Marine Mart 400001': 'Kiran Desai',
+  'Colaba Fresh 400001': 'Deepak Patil',
+};
+
+const DELIVERED_EQUIVALENT_STATUSES = new Set([
+  'delivered',
+  'return_requested',
+  'return_approved',
+  'returned',
+  'replace_requested',
+  'replace_approved',
+  'replaced',
+]);
+
+export function getDeliveryPartnerForShop(shopName) {
+  return SHOP_DELIVERY_PARTNERS[shopName] || 'Vikram Singh';
+}
+
+export function calculateCartTotals(cartItems) {
+  let itemCount = 0;
+  let mrpTotal = 0;
+  let subtotal = 0;
+
+  cartItems.forEach((item) => {
+    const qty = item.quantity || 0;
+    const unitMrp = item.mrp && item.mrp > item.price ? item.mrp : item.price;
+    itemCount += qty;
+    mrpTotal += unitMrp * qty;
+    subtotal += item.price * qty;
+  });
+
+  const discount = Math.max(0, mrpTotal - subtotal);
+  const deliveryFee = subtotal === 0 || subtotal >= 499 ? 0 : 25;
+  const total = subtotal + deliveryFee;
+
+  return { itemCount, mrpTotal, subtotal, discount, deliveryFee, total };
+}
+
+export function groupCartByShop(cartItems) {
+  const byShop = new Map();
+  cartItems.forEach((item) => {
+    const shopName = item.shopName || 'Partner Store';
+    if (!byShop.has(shopName)) {
+      byShop.set(shopName, []);
+    }
+    byShop.get(shopName).push(item);
+  });
+
+  return Array.from(byShop.entries()).map(([shopName, items]) => ({
+    shopName,
+    deliveryPartner: getDeliveryPartnerForShop(shopName),
+    items,
+    totals: calculateCartTotals(items),
+  }));
+}
+
+export function CustomerProvider({ children }) {
+  const [customer, setCustomer] = useState(() => mockCustomerData.defaultCustomer);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [cartItems, setCartItems] = useState([]);
+  const [orders, setOrders] = useState(() => mockCustomerData.initialOrders);
+  const [ratings, setRatings] = useState(() => mockCustomerData.initialRatings);
+
+  const loginCustomer = ({ email, name }) => {
+    setCustomer((prev) => ({
+      ...prev,
+      email: email || prev.email,
+      name: name || prev.name,
+    }));
+    setIsAuthenticated(true);
+  };
+
+  const registerCustomer = ({ name, email, phone }) => {
+    setCustomer((prev) => ({
+      ...prev,
+      name: name || prev.name,
+      email: email || prev.email,
+      phone: phone || prev.phone,
+    }));
+    setIsAuthenticated(true);
+  };
+
+  const logoutCustomer = () => {
+    setIsAuthenticated(false);
+  };
+
+  const updateProfile = (updates) => {
+    setCustomer((prev) => ({ ...prev, ...updates }));
+  };
+
+  const addAddress = (newAddress) => {
+    const id = `addr-${Date.now()}`;
+    setCustomer((prev) => ({
+      ...prev,
+      addresses: [...prev.addresses, { ...newAddress, id }],
+    }));
+  };
+
+  const addToCart = (product) => {
+    if (!product || (typeof product.stock === 'number' && product.stock <= 0)) {
+      return;
+    }
+    setCartItems((prev) => {
+      const existing = prev.find((item) => item.id === product.id);
+      if (existing) {
+        const maxStock = typeof product.stock === 'number' ? product.stock : Infinity;
+        if (existing.quantity >= maxStock) return prev;
+        return prev.map((item) =>
+          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
+        );
+      }
+      return [...prev, { ...product, quantity: 1 }];
+    });
+  };
+
+  const incrementQuantity = (productId) => {
+    setCartItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== productId) return item;
+        const maxStock = typeof item.stock === 'number' ? item.stock : Infinity;
+        if (item.quantity >= maxStock) return item;
+        return { ...item, quantity: item.quantity + 1 };
+      })
+    );
+  };
+
+  const decrementQuantity = (productId) => {
+    setCartItems((prev) =>
+      prev
+        .map((item) =>
+          item.id === productId ? { ...item, quantity: item.quantity - 1 } : item
+        )
+        .filter((item) => item.quantity > 0)
+    );
+  };
+
+  const removeFromCart = (productId) => {
+    setCartItems((prev) => prev.filter((item) => item.id !== productId));
+  };
+
+  const clearCart = () => {
+    setCartItems([]);
+  };
+
+  const getCartQuantity = (productId) => {
+    return cartItems.find((item) => item.id === productId)?.quantity || 0;
+  };
+
+  const shopGroups = useMemo(() => groupCartByShop(cartItems), [cartItems]);
+
+  const cartTotals = useMemo(() => {
+    if (shopGroups.length === 0) {
+      return { itemCount: 0, mrpTotal: 0, subtotal: 0, discount: 0, deliveryFee: 0, total: 0 };
+    }
+    return shopGroups.reduce(
+      (acc, group) => ({
+        itemCount: acc.itemCount + group.totals.itemCount,
+        mrpTotal: acc.mrpTotal + group.totals.mrpTotal,
+        subtotal: acc.subtotal + group.totals.subtotal,
+        discount: acc.discount + group.totals.discount,
+        deliveryFee: acc.deliveryFee + group.totals.deliveryFee,
+        total: acc.total + group.totals.total,
+      }),
+      { itemCount: 0, mrpTotal: 0, subtotal: 0, discount: 0, deliveryFee: 0, total: 0 }
+    );
+  }, [shopGroups]);
+
+  const placeOrder = ({ address, paymentMethod, paymentSummary = '' }) => {
+    if (cartItems.length === 0) return null;
+
+    const batchId = `BATCH-${Date.now()}`;
+    const baseNumber = 1043 + orders.length;
+    const date = new Date().toISOString().slice(0, 10);
+
+    const createdOrders = shopGroups.map((group, idx) => ({
+      id: `ORD-${baseNumber + idx}`,
+      batchId,
+      date,
+      shopName: group.shopName,
+      status: 'placed',
+      paymentMethod,
+      paymentSummary: paymentSummary || paymentMethod,
+      deliveryPartner: group.deliveryPartner,
+      address,
+      items: group.items.map((item) => ({
+        productId: item.id,
+        name: item.name,
+        unit: item.unit,
+        quantity: item.quantity,
+        price: item.price,
+        mrp: item.mrp || item.price,
+        emoji: item.emoji || '🛒',
+      })),
+      ...group.totals,
+    }));
+
+    setOrders((prev) => [...createdOrders, ...prev]);
+    setCartItems([]);
+    return {
+      primaryOrder: createdOrders[0],
+      orders: createdOrders,
+    };
+  };
+
+  const getOrderById = (orderId) => orders.find((order) => order.id === orderId) || null;
+
+  const getBatchOrdersForOrder = (orderId) => {
+    const target = getOrderById(orderId);
+    if (!target) return [];
+    if (!target.batchId) return [target];
+    return orders.filter((o) => o.batchId === target.batchId);
+  };
+
+  const advanceOrderStatus = (orderId) => {
+    setOrders((prev) =>
+      prev.map((order) => {
+        if (order.id !== orderId) return order;
+        const steps =
+          RETURN_STATUS_STEPS.includes(order.status) && order.status !== 'delivered'
+            ? RETURN_STATUS_STEPS
+            : REPLACE_STATUS_STEPS.includes(order.status) && order.status !== 'delivered'
+              ? REPLACE_STATUS_STEPS
+              : ORDER_STATUS_STEPS;
+
+        const currentIndex = steps.indexOf(order.status);
+        if (currentIndex === -1 || currentIndex >= steps.length - 1) {
+          return order;
+        }
+        return { ...order, status: steps[currentIndex + 1] };
+      })
+    );
+  };
+
+  const requestOrderResolution = ({ orderId, type, reason, note = '' }) => {
+    const target = getOrderById(orderId);
+    if (!target || target.status !== 'delivered') {
+      return { ok: false, error: 'Return or replacement can only be requested for delivered orders.' };
+    }
+    if (!reason || !reason.trim()) {
+      return { ok: false, error: 'Please select a reason.' };
+    }
+
+    const nextStatus = type === 'return' ? 'return_requested' : 'replace_requested';
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.id === orderId
+          ? {
+              ...order,
+              status: nextStatus,
+              resolution: {
+                type,
+                reason: reason.trim(),
+                note: note.trim(),
+                requestedAt: new Date().toISOString().slice(0, 10),
+              },
+            }
+          : order
+      )
+    );
+    return { ok: true, status: nextStatus };
+  };
+
+  const requestProductResolution = ({ orderId, productId, type, reason, note = '' }) => {
+    const target = getOrderById(orderId);
+    if (!target || !DELIVERED_EQUIVALENT_STATUSES.has(target.status)) {
+      return { ok: false, error: 'Product return or replacement is only available after delivery.' };
+    }
+    if (!reason || !reason.trim()) {
+      return { ok: false, error: 'Please select a reason.' };
+    }
+
+    const nextStatus = type === 'return' ? 'return_requested' : 'replace_requested';
+    setOrders((prev) =>
+      prev.map((order) => {
+        if (order.id !== orderId) return order;
+        return {
+          ...order,
+          items: order.items.map((item) =>
+            item.productId === productId
+              ? {
+                  ...item,
+                  resolution: {
+                    type,
+                    status: nextStatus,
+                    reason: reason.trim(),
+                    note: note.trim(),
+                    requestedAt: new Date().toISOString().slice(0, 10),
+                  },
+                }
+              : item
+          ),
+        };
+      })
+    );
+    return { ok: true, status: nextStatus };
+  };
+
+  const advanceProductResolution = ({ orderId, productId }) => {
+    setOrders((prev) =>
+      prev.map((order) => {
+        if (order.id !== orderId) return order;
+        return {
+          ...order,
+          items: order.items.map((item) => {
+            if (item.productId !== productId || !item.resolution) return item;
+            const steps =
+              item.resolution.type === 'return'
+                ? RETURN_STATUS_STEPS
+                : REPLACE_STATUS_STEPS;
+            const idx = steps.indexOf(item.resolution.status);
+            if (idx === -1 || idx >= steps.length - 1) return item;
+            return {
+              ...item,
+              resolution: {
+                ...item.resolution,
+                status: steps[idx + 1],
+              },
+            };
+          }),
+        };
+      })
+    );
+  };
+
+  const purchasedProductIds = useMemo(() => {
+    const set = new Set();
+    orders.forEach((order) => {
+      if (DELIVERED_EQUIVALENT_STATUSES.has(order.status)) {
+        order.items.forEach((item) => set.add(item.productId));
+      }
+    });
+    return set;
+  }, [orders]);
+
+  const canRateProduct = (productId) => purchasedProductIds.has(productId);
+
+  const submitProductRating = ({ productId, rating, comment }) => {
+    if (!canRateProduct(productId)) {
+      return { ok: false, error: 'You can only rate products from delivered orders.' };
+    }
+
+    const entry = {
+      productId,
+      rating: Number(rating),
+      comment: comment.trim(),
+      date: new Date().toISOString().slice(0, 10),
+      author: customer.name,
+    };
+
+    setRatings((prev) => {
+      const filtered = prev.filter(
+        (r) => !(r.productId === productId && r.author === customer.name)
+      );
+      return [entry, ...filtered];
+    });
+
+    return { ok: true };
+  };
+
+  const getProductRatings = (productId) =>
+    ratings.filter((r) => r.productId === productId);
+
+  return (
+    <CustomerContext.Provider
+      value={{
+        customer,
+        isAuthenticated,
+        loginCustomer,
+        registerCustomer,
+        logoutCustomer,
+        updateProfile,
+        addAddress,
+        cartItems,
+        shopGroups,
+        addToCart,
+        incrementQuantity,
+        decrementQuantity,
+        removeFromCart,
+        clearCart,
+        getCartQuantity,
+        cartTotals,
+        orders,
+        placeOrder,
+        getOrderById,
+        getBatchOrdersForOrder,
+        advanceOrderStatus,
+        requestOrderResolution,
+        requestProductResolution,
+        advanceProductResolution,
+        ratings,
+        purchasedProductIds,
+        canRateProduct,
+        submitProductRating,
+        getProductRatings,
+      }}
+    >
+      {children}
+    </CustomerContext.Provider>
+  );
+}
+
+export function useCustomer() {
+  const ctx = useContext(CustomerContext);
+  if (!ctx) {
+    throw new Error('useCustomer must be used within a CustomerProvider');
+  }
+  return ctx;
+}

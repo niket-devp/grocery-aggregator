@@ -19,10 +19,29 @@ export function buildProductsQueryUrl({
   return `${API_BASE_URL}/api/customer/products?${params.toString()}`;
 }
 
+function applyOfflinePreviewFilters(products, { q = '', category = '', sort = 'lowest_price' }) {
+  const query = q.trim().toLowerCase();
+  const filtered = products.filter((item) => {
+    const matchesQuery =
+      !query ||
+      item.name.toLowerCase().includes(query) ||
+      item.shopName.toLowerCase().includes(query);
+    const matchesCategory = !category || item.category === category;
+    return matchesQuery && matchesCategory;
+  });
+
+  if (sort === 'lowest_price') {
+    return [...filtered].sort((a, b) => a.price - b.price);
+  }
+  if (sort === 'rating') {
+    return [...filtered].sort((a, b) => b.rating - a.rating);
+  }
+  return filtered;
+}
+
 /**
  * Fires backend query for products available in the given pincode at lowest price.
- * All nearby-area matching, shop selection, and lowest-price filtering are handled by the backend.
- * When the Express backend is not connected yet, returns static UI preview entries keyed only by sample pincode.
+ * When the Express backend is not connected yet, returns local mock JSON entries for the given pincode.
  */
 export async function fetchProductsByPincode(queryParams, signal) {
   const url = buildProductsQueryUrl(queryParams);
@@ -51,7 +70,9 @@ export async function fetchProductsByPincode(queryParams, signal) {
     }
   }
 
-  const previewProducts = PREVIEW_PRODUCTS_BY_PINCODE[queryParams.pincode] || [];
+  const pincodeList = PREVIEW_PRODUCTS_BY_PINCODE[queryParams.pincode] || [];
+  const previewProducts = applyOfflinePreviewFilters(pincodeList, queryParams);
+
   return {
     url,
     isPreviewFallback: true,
