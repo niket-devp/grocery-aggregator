@@ -25,9 +25,14 @@ export function calculateMarginSplit(amount, margins) {
   };
 }
 
+const ADMIN_AUTH_KEY = 'freshcart-admin-auth';
+
 export function AdminProvider({ children }) {
   const [adminUser, setAdminUser] = useState(mockAdminData.adminAccount);
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(true);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.sessionStorage?.getItem(ADMIN_AUTH_KEY) === 'true';
+  });
 
   const [products, setProducts] = useState(mockAdminData.masterProducts);
   const [permissionRequests, setPermissionRequests] = useState(
@@ -48,10 +53,20 @@ export function AdminProvider({ children }) {
       email: email || prev.email,
     }));
     setIsAdminAuthenticated(true);
+    try {
+      window.sessionStorage?.setItem(ADMIN_AUTH_KEY, 'true');
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const logoutAdmin = () => {
     setIsAdminAuthenticated(false);
+    try {
+      window.sessionStorage?.removeItem(ADMIN_AUTH_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const addProduct = ({ name, category, unit, mrp }) => {

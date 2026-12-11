@@ -11,6 +11,11 @@
   max-width: 440px;
 }
 
+.auth-card-wide {
+  width: 100%;
+  max-width: 720px;
+}
+
 .auth-role-links {
   margin-top: var(--space-4);
   padding-top: var(--space-4);

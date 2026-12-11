@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import DashboardShell from '../components/layout/DashboardShell';
 import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
@@ -6,8 +6,16 @@ import { ROLES, ROLE_LINKS } from '../constants/roles';
 import { useAdmin } from '../context/AdminContext';
 
 function AdminLayout() {
+  const navigate = useNavigate();
   const admin = useAdmin();
   const alertCount = admin ? admin.lowStockAlerts.length : 0;
+
+  const handleLogout = () => {
+    if (admin) {
+      admin.logoutAdmin();
+    }
+    navigate('/admin/login');
+  };
 
   return (
     <DashboardShell
@@ -24,11 +32,17 @@ function AdminLayout() {
               Low-Stock Alerts: {alertCount}
             </Badge>
           </Link>
-          <Link to="/admin/login">
-            <Button variant="secondary" size="sm">
-              Admin Login
+          {admin?.isAdminAuthenticated ? (
+            <Button variant="secondary" size="sm" onClick={handleLogout}>
+              Logout
             </Button>
-          </Link>
+          ) : (
+            <Link to="/admin/login">
+              <Button variant="secondary" size="sm">
+                Admin Login
+              </Button>
+            </Link>
+          )}
         </>
       }
     />

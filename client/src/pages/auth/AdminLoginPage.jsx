@@ -10,7 +10,7 @@ import './AuthPages.css';
 function AdminLoginPage() {
   const navigate = useNavigate();
   const admin = useAdmin();
-  const [email, setEmail] = useState('admin@freshcart.in');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
 
@@ -49,11 +49,12 @@ function AdminLoginPage() {
             message="Mock Admin Login: enter any email and a 6+ character password."
           />
 
-          <form className="stack-md" onSubmit={handleSubmit} noValidate>
+          <form className="stack-md" onSubmit={handleSubmit} noValidate autoComplete="off">
             <Input
               id="admin-login-email"
               label="Admin Email"
               type="email"
+              placeholder="admin@freshcart.in"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               error={errors.email}

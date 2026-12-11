@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
@@ -8,10 +8,13 @@ import './AuthPages.css';
 
 function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { loginCustomer } = useCustomer();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
+
+  const redirectTo = searchParams.get('redirect') || '/';
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -29,7 +32,7 @@ function LoginPage() {
 
     setErrors({});
     loginCustomer({ email: email.trim() });
-    navigate('/');
+    navigate(redirectTo);
   };
 
   return (
@@ -39,7 +42,7 @@ function LoginPage() {
         title="Sign In"
         subtitle="Sign in to browse nearby groceries, manage your cart, and track orders."
       >
-        <form className="stack-md" onSubmit={handleSubmit} noValidate>
+        <form className="stack-md" onSubmit={handleSubmit} noValidate autoComplete="off">
           <Input
             id="login-email"
             label="Email"
