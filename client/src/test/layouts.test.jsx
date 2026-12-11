@@ -94,9 +94,10 @@ describe('Role Layouts & Responsive Shell', () => {
     expect(screen.getByRole('button', { name: /Switch to (dark|light) theme/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Login' })).toHaveAttribute('href', '/login');
     expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute('href', '/register');
-    expect(screen.getByRole('link', { name: 'Shopkeeper Portal' })).toHaveAttribute('href', '/shopkeeper');
-    expect(screen.getByRole('link', { name: 'Delivery Portal' })).toHaveAttribute('href', '/delivery');
-    expect(screen.getByRole('link', { name: 'Admin Portal' })).toHaveAttribute('href', '/admin');
+    expect(screen.getByRole('link', { name: 'Register Your Shop' })).toHaveAttribute('href', '/register-shop');
+    expect(screen.queryByRole('link', { name: 'Shopkeeper Portal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Delivery Portal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Admin Portal' })).not.toBeInTheDocument();
     expect(screen.getByText('Outlet Content')).toBeInTheDocument();
   });
 

@@ -18,6 +18,8 @@ import LoadingIndicator from '../components/common/LoadingIndicator';
 import EmptyState from '../components/common/EmptyState';
 import ProductCard from '../components/domain/ProductCard';
 import CategoryCard from '../components/domain/CategoryCard';
+import RatingStars from '../components/common/RatingStars';
+import OrderStatusStepper from '../components/domain/OrderStatusStepper';
 import ThemeToggle from '../components/common/ThemeToggle';
 import { ThemeProvider } from '../context/ThemeContext';
 import { ROLES, ROLE_LINKS } from '../constants/roles';
@@ -159,6 +161,9 @@ describe('Display & Feedback Components', () => {
         <StatusBadge status="delivered" />
         <StatusBadge status="low_stock" />
         <StatusBadge status="rejected" />
+        <StatusBadge status="return_requested" />
+        <StatusBadge status="replace_approved" />
+        <StatusBadge status="replaced" />
         <StatusBadge variant="info">Placed</StatusBadge>
       </div>
     );
@@ -166,6 +171,9 @@ describe('Display & Feedback Components', () => {
     expect(screen.getByText('delivered')).toHaveClass('badge', 'badge-success');
     expect(screen.getByText('low stock')).toHaveClass('badge', 'badge-warning');
     expect(screen.getByText('rejected')).toHaveClass('badge', 'badge-danger');
+    expect(screen.getByText('return requested')).toHaveClass('badge', 'badge-warning');
+    expect(screen.getByText('replace approved')).toHaveClass('badge', 'badge-info');
+    expect(screen.getByText('replaced')).toHaveClass('badge', 'badge-success');
     expect(screen.getByText('Placed')).toHaveClass('badge', 'badge-info');
   });
 
@@ -349,6 +357,25 @@ describe('Domain Grocery Cards', () => {
 
     await user.click(btn);
     expect(onSelect).toHaveBeenCalledWith(category);
+  });
+
+  it('renders RatingStars interactively and OrderStatusStepper progress', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+
+    render(
+      <div>
+        <RatingStars value={3} onChange={onChange} />
+        <OrderStatusStepper currentStatus="packed" />
+      </div>
+    );
+
+    await user.click(screen.getByRole('radio', { name: '5 stars' }));
+    expect(onChange).toHaveBeenCalledWith(5);
+
+    const packedStep = screen.getByText('Packed').closest('li');
+    expect(packedStep).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByText('Order Placed').closest('li')).toHaveClass('is-done');
   });
 });
 

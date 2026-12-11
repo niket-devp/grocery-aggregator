@@ -15,9 +15,15 @@ function renderRoute(path) {
 describe('Customer Routes & Screens', () => {
   it.each([
     ['/', 'Fresh Groceries Delivered Fast'],
+    ['/categories', 'Product Categories'],
     ['/products', 'Grocery Catalog'],
+    ['/products/prod-1', 'Organic Farm Milk'],
     ['/cart', 'Your Cart'],
+    ['/checkout', 'Checkout'],
     ['/orders', 'My Orders'],
+    ['/orders/ORD-1035', 'Order ORD-1035'],
+    ['/profile', 'Customer Profile'],
+    ['/ratings', 'Product Ratings'],
   ])('renders %s with heading "%s"', (path, heading) => {
     renderRoute(path);
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
@@ -130,41 +136,199 @@ describe('Customer Routes & Screens', () => {
     expect(await screen.findByText('No products available in 999999')).toBeInTheDocument();
   });
 
-  it('renders Customer OrdersPage entries and opens Rate Product modal', async () => {
+  it('supports adding, updating quantities, removing items in cart, validating checkout, and placing an order', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Offline'));
+
+    renderRoute('/');
+
+    await user.type(screen.getByLabelText('Delivery Pincode'), '411001');
+    await user.click(screen.getByRole('button', { name: 'Check Pincode' }));
+
+    expect(await screen.findByText('Organic Baby Spinach')).toBeInTheDocument();
+    const addButtons = screen.getAllByRole('button', { name: 'Add' });
+    await user.click(addButtons[0]);
+
+    expect(screen.getByRole('button', { name: 'Cart (1)' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cart (1)' }));
+    expect(screen.getByRole('heading', { name: 'Your Cart' })).toBeInTheDocument();
+    expect(screen.getByText('₹35.00')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Increase Organic Baby Spinach' }));
+    expect(screen.getByText('₹70.00')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Proceed to Checkout' }));
+    expect(screen.getByRole('heading', { name: 'Checkout' })).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/Pincode/));
+    await user.type(screen.getByLabelText(/Pincode/), '12');
+    await user.click(screen.getByRole('button', { name: 'Place Order' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid 6-digit pincode');
+
+    await user.clear(screen.getByLabelText(/Pincode/));
+    await user.type(screen.getByLabelText(/Pincode/), '411001');
+    await user.click(screen.getByRole('button', { name: 'Place Order' }));
+
+    expect(await screen.findByRole('heading', { name: 'Order Confirmed!' })).toBeInTheDocument();
+  });
+
+  it('renders Customer OrdersPage and navigates to OrderDetailsPage with rating restricted to delivered orders', async () => {
     const user = userEvent.setup();
     renderRoute('/orders');
 
     expect(screen.getByText('ORD-1042')).toBeInTheDocument();
     expect(screen.getByText('ORD-1035')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Rate Product' }));
+    const detailButtons = screen.getAllByRole('button', { name: 'View Details' });
+    await user.click(detailButtons[1]);
+
+    expect(screen.getByRole('heading', { name: 'Order ORD-1035' })).toBeInTheDocument();
+    const rateButtons = screen.getAllByRole('button', { name: 'Rate Product' });
+    await user.click(rateButtons[0]);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Rate Order ORD-1035' })).toBeInTheDocument();
   });
 
-  it('keeps Place Order disabled when cart is empty', () => {
+  it('restricts rating to purchased products on ProductDetailsPage and ProductRatingsPage', async () => {
+    const first = renderRoute('/products/prod-3');
+    expect(screen.getByText('Verified Purchase Required')).toBeInTheDocument();
+    first.unmount();
+
+    const user = userEvent.setup();
+    renderRoute('/ratings');
+    expect(screen.getByText('Locked (Not Yet Purchased)')).toBeInTheDocument();
+
+    await user.type(
+      screen.getByLabelText('Review for Fresh Shimla Apples'),
+      'Great quality'
+    );
+    const submitButtons = screen.getAllByRole('button', { name: /(Submit|Update) Rating/ });
+    await user.click(submitButtons[0]);
+    expect(screen.getByText('Submitted rating for Organic Farm Milk.')).toBeInTheDocument();
+  });
+
+  it('allows updating profile and adding a new address on ProfilePage', async () => {
+    const user = userEvent.setup();
+    renderRoute('/profile');
+
+    await user.clear(screen.getByLabelText(/Full Name/));
+    await user.type(screen.getByLabelText(/Full Name/), 'Aarav M.');
+    await user.click(screen.getByRole('button', { name: 'Save Profile' }));
+    expect(screen.getByText('Profile details updated.')).toBeInTheDocument();
+  });
+
+  it('splits orders and delivery partners per shop and captures UPI/banking details on CheckoutPage', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Offline'));
+
+    renderRoute('/');
+
+    await user.type(screen.getByLabelText('Delivery Pincode'), '411001');
+    await user.click(screen.getByRole('button', { name: 'Check Pincode' }));
+
+    expect(await screen.findByText('Organic Baby Spinach')).toBeInTheDocument();
+    const addButtons = screen.getAllByRole('button', { name: 'Add' });
+    await user.click(addButtons[0]); // FreshBasket Hub
+    await user.click(addButtons[1]); // Green Valley Mart
+
+    await user.click(screen.getByRole('button', { name: 'Cart (2)' }));
+    expect(screen.getByText('Items from 2 Different Shops')).toBeInTheDocument();
+    expect(screen.getByText('Delivery Partner: Amit Pawar')).toBeInTheDocument();
+    expect(screen.getByText('Delivery Partner: Rohan Verma')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Proceed to Checkout' }));
+    expect(screen.getByText('Orders Split by Shop')).toBeInTheDocument();
+
+    // Test UPI conditional inputs & validation
+    const paymentSelect = screen.getByLabelText('Payment Method');
+    await user.selectOptions(paymentSelect, 'UPI');
+    expect(screen.getByLabelText(/UPI ID/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Place Order' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid UPI ID');
+
+    // Test Card conditional inputs
+    await user.selectOptions(paymentSelect, 'Card');
+    expect(screen.getByLabelText(/Card Number/)).toBeInTheDocument();
+
+    // Test Net Banking conditional inputs & submission
+    await user.selectOptions(paymentSelect, 'Net Banking');
+    await user.type(screen.getByLabelText(/Account Holder Name/), 'Aarav Sharma');
+    await user.type(screen.getByLabelText(/Bank Account Number/), '123456789012');
+    await user.type(screen.getByLabelText(/IFSC Code/), 'HDFC0001234');
+    await user.click(screen.getByRole('button', { name: 'Place Order' }));
+
+    expect(await screen.findByRole('heading', { name: 'Order Confirmed!' })).toBeInTheDocument();
+    expect(screen.getByText('Assigned Delivery Partner: Amit Pawar')).toBeInTheDocument();
+    expect(screen.getByText('Assigned Delivery Partner: Rohan Verma')).toBeInTheDocument();
+  });
+
+  it('supports Return and Replace status workflow on delivered orders', async () => {
+    const user = userEvent.setup();
+    renderRoute('/orders/ORD-1035');
+
+    await user.click(screen.getByRole('button', { name: 'Request Return' }));
+    await user.click(screen.getByRole('button', { name: 'Submit Return Request' }));
+    expect(screen.getByText('return requested')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Simulate Next Status' }));
+    expect(screen.getByText('return approved')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Simulate Next Status' }));
+    expect(screen.getByText('returned')).toBeInTheDocument();
+  });
+
+  it('supports Request Replace status workflow on delivered orders', async () => {
+    const user = userEvent.setup();
+    renderRoute('/orders/ORD-1028');
+
+    await user.click(screen.getByRole('button', { name: 'Request Replace' }));
+    await user.click(screen.getByRole('button', { name: 'Submit Replace Request' }));
+    expect(screen.getByText('replace requested')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Simulate Next Status' }));
+    expect(screen.getByText('replace approved')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Simulate Next Status' }));
+    expect(screen.getByText('replaced')).toBeInTheDocument();
+  });
+
+  it('supports per-product Return and Replace actions on OrderDetailsPage', async () => {
+    const user = userEvent.setup();
+    renderRoute('/orders/ORD-1035');
+
+    await user.click(screen.getByRole('button', { name: 'Return Fresh Shimla Apples' }));
+    expect(screen.getByRole('heading', { name: 'Return Fresh Shimla Apples' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Submit Return Request' }));
+    expect(screen.getByText('return requested')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Next Item Status' }));
+    expect(screen.getByText('return approved')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Replace Farm Fresh Brown Eggs' }));
+    expect(screen.getByRole('heading', { name: 'Replace Farm Fresh Brown Eggs' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Submit Replace Request' }));
+    expect(screen.getByText('replace requested')).toBeInTheDocument();
+  });
+
+  it('keeps Proceed to Checkout disabled when cart is empty', () => {
     renderRoute('/cart');
-    expect(screen.getByRole('button', { name: 'Place Order' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Proceed to Checkout' })).toBeDisabled();
     expect(screen.getByRole('link', { name: 'Browse Groceries' })).toHaveAttribute('href', '/products');
   });
 });
 
-describe('Auth Routes & Role Preview Navigation', () => {
-  it.each([
-    ['customer', 'Fresh Groceries Delivered Fast'],
-    ['shopkeeper', 'Shopkeeper Dashboard'],
-    ['delivery', 'Delivery Overview'],
-    ['admin', 'Admin Dashboard'],
-  ])('navigates from LoginPage to %s portal on submit', async (roleValue, expectedHeading) => {
+describe('Auth & Shop Registration Routes', () => {
+  it('renders LoginPage without role field and signs in to Customer storefront', async () => {
     const user = userEvent.setup();
     renderRoute('/login');
 
+    expect(screen.queryByLabelText(/Portal Role/)).not.toBeInTheDocument();
+
     await user.type(screen.getByLabelText('Email'), 'user@freshcart.in');
     await user.type(screen.getByLabelText('Password'), 'password123');
-    await user.selectOptions(screen.getByLabelText('Portal Role (Preview)'), roleValue);
-    await user.click(screen.getByRole('button', { name: 'Continue to Portal' }));
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
 
-    expect(screen.getByRole('heading', { name: expectedHeading })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Fresh Groceries Delivered Fast' })).toBeInTheDocument();
   });
 
   it('submits RegisterPage and navigates to LoginPage', async () => {
@@ -178,6 +342,22 @@ describe('Auth Routes & Role Preview Navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Create Account' }));
 
     expect(screen.getByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+  });
+
+  it('renders RegisterShopPage with +91 mobile input, mailto:bd@freshkartin, and submits pending request', async () => {
+    const user = userEvent.setup();
+    renderRoute('/register-shop');
+
+    expect(screen.getByText('+91')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'bd@freshkartin' })).toHaveAttribute('href', 'mailto:bd@freshkartin');
+
+    await user.type(screen.getByLabelText('Your Name'), 'Ramesh Patel');
+    await user.type(screen.getByLabelText('Mobile Number'), '9876543210');
+    await user.type(screen.getByLabelText('Email'), 'ramesh@mart.in');
+    await user.type(screen.getByLabelText('Location'), 'Baner, Pune');
+    await user.click(screen.getByRole('button', { name: 'Submit Details' }));
+
+    expect(screen.getByText('Shop Registration Request Submitted')).toBeInTheDocument();
   });
 });
 
@@ -216,7 +396,30 @@ describe('Admin Routes & Screens', () => {
   });
 });
 
-describe('Shopkeeper Routes & Screens', () => {
+describe('Shopkeeper Access Gate & Routes', () => {
+  it('blocks /shopkeeper until Admin approves a submitted shop registration request', async () => {
+    const user = userEvent.setup();
+    const locked = renderRoute('/shopkeeper');
+    expect(screen.getByRole('heading', { name: 'Shopkeeper Access Restricted' })).toBeInTheDocument();
+    locked.unmount();
+
+    const reg = renderRoute('/register-shop');
+    await user.type(screen.getByLabelText('Your Name'), 'Kiran Mart');
+    await user.type(screen.getByLabelText('Mobile Number'), '9876500001');
+    await user.type(screen.getByLabelText('Email'), 'kiran@mart.in');
+    await user.type(screen.getByLabelText('Location'), 'Pune');
+    await user.click(screen.getByRole('button', { name: 'Submit Details' }));
+    reg.unmount();
+
+    const admin = renderRoute('/admin/shopkeepers');
+    const approveButtons = screen.getAllByRole('button', { name: 'Approve' });
+    await user.click(approveButtons[0]);
+    admin.unmount();
+
+    renderRoute('/shopkeeper');
+    expect(screen.getByRole('heading', { name: 'Shopkeeper Dashboard' })).toBeInTheDocument();
+  });
+
   it.each([
     ['/shopkeeper', 'Shopkeeper Dashboard'],
     ['/shopkeeper/onboarding', 'Shop Registration & Documents'],
@@ -224,18 +427,39 @@ describe('Shopkeeper Routes & Screens', () => {
     ['/shopkeeper/inventory', 'Inventory & Pricing'],
     ['/shopkeeper/orders', 'Shop Orders'],
     ['/shopkeeper/reports', 'Sales & Order Reports'],
-  ])('renders %s with heading "%s"', (path, heading) => {
+  ])('renders %s with heading "%s" once approved by Admin', (path, heading) => {
+    window.sessionStorage.setItem(
+      'freshcart-shop-access',
+      JSON.stringify({
+        submittedRequestId: 'req-approved',
+        shopRequests: [{ id: 'req-approved', owner: 'Approved Shop', status: 'active' }],
+      })
+    );
     renderRoute(path);
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
-  it('includes KYC document upload field on ShopRegistrationPage', () => {
+  it('includes KYC document upload field on ShopRegistrationPage once approved', () => {
+    window.sessionStorage.setItem(
+      'freshcart-shop-access',
+      JSON.stringify({
+        submittedRequestId: 'req-approved',
+        shopRequests: [{ id: 'req-approved', owner: 'Approved Shop', status: 'active' }],
+      })
+    );
     renderRoute('/shopkeeper/onboarding');
     const fileInput = screen.getByLabelText('Business Document (PDF/Image)');
     expect(fileInput).toHaveAttribute('type', 'file');
   });
 
-  it('renders populated validation entries in Shopkeeper tables', () => {
+  it('renders populated validation entries in Shopkeeper tables once approved', () => {
+    window.sessionStorage.setItem(
+      'freshcart-shop-access',
+      JSON.stringify({
+        submittedRequestId: 'req-approved',
+        shopRequests: [{ id: 'req-approved', owner: 'Approved Shop', status: 'active' }],
+      })
+    );
     const first = renderRoute('/shopkeeper/catalog');
     expect(screen.getByText('Organic Farm Milk')).toBeInTheDocument();
     first.unmount();
