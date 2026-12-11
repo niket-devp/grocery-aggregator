@@ -20,6 +20,7 @@ import ProductCard from '../components/domain/ProductCard';
 import CategoryCard from '../components/domain/CategoryCard';
 import RatingStars from '../components/common/RatingStars';
 import OrderStatusStepper from '../components/domain/OrderStatusStepper';
+import BarChart from '../components/common/BarChart';
 import ThemeToggle from '../components/common/ThemeToggle';
 import { ThemeProvider } from '../context/ThemeContext';
 import { ROLES, ROLE_LINKS } from '../constants/roles';
@@ -376,6 +377,24 @@ describe('Domain Grocery Cards', () => {
     const packedStep = screen.getByText('Packed').closest('li');
     expect(packedStep).toHaveAttribute('aria-current', 'step');
     expect(screen.getByText('Order Placed').closest('li')).toHaveClass('is-done');
+  });
+
+  it('renders BarChart with formatted values and empty fallback', () => {
+    const { rerender } = render(
+      <BarChart
+        data={[
+          { label: 'Shop A', value: 1200 },
+          { label: 'Shop B', value: 600 },
+        ]}
+        valueFormatter={(v) => `₹${v}`}
+      />
+    );
+
+    expect(screen.getByRole('img', { name: 'Bar chart' })).toBeInTheDocument();
+    expect(screen.getByText('₹1200')).toBeInTheDocument();
+
+    rerender(<BarChart data={[]} />);
+    expect(screen.getByRole('heading', { name: 'No chart data' })).toBeInTheDocument();
   });
 });
 

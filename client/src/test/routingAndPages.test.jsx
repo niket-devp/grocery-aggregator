@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import AppRouter from '../routes/AppRouter';
@@ -363,11 +363,15 @@ describe('Auth & Shop Registration Routes', () => {
 
 describe('Admin Routes & Screens', () => {
   it.each([
+    ['/admin/login', 'Admin Sign In'],
     ['/admin', 'Admin Dashboard'],
     ['/admin/shopkeepers', 'Shopkeeper Management'],
     ['/admin/products', 'Master Product Catalog'],
     ['/admin/stock', 'Shop-Wise Stock Monitor'],
+    ['/admin/notifications', 'Low-Stock Notifications'],
     ['/admin/orders', 'Orders & Dispatch'],
+    ['/admin/reassignment', 'Order Reassignment'],
+    ['/admin/delivery-assignment', 'Delivery Partner Assignment'],
     ['/admin/margins', 'Margin Configuration'],
     ['/admin/reports', 'Shopkeeper Sales Reports'],
   ])('renders %s with heading "%s"', (path, heading) => {
@@ -375,24 +379,139 @@ describe('Admin Routes & Screens', () => {
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
-  it('renders editable default margin inputs on MarginsPage', () => {
+  it('validates and signs in on AdminLoginPage', async () => {
+    const user = userEvent.setup();
+    renderRoute('/admin/login');
+
+    await user.click(screen.getByRole('button', { name: 'Sign In to Admin Panel' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Password must be at least 6 characters');
+
+    await user.type(screen.getByLabelText(/Password/), 'admin123');
+    await user.click(screen.getByRole('button', { name: 'Sign In to Admin Panel' }));
+    expect(screen.getByRole('heading', { name: 'Admin Dashboard' })).toBeInTheDocument();
+  });
+
+  it('supports adding, editing, filtering, and removing shopkeepers on ShopkeepersPage', async () => {
+    const user = userEvent.setup();
+    renderRoute('/admin/shopkeepers');
+
+    await user.click(screen.getByRole('button', { name: 'Add Shopkeeper' }));
+    await user.type(screen.getByLabelText(/Shop Name/), 'Metro Grocery');
+    await user.type(screen.getByLabelText(/Owner Name/), 'Neha Singh');
+    await user.type(screen.getByLabelText(/Location/), 'Pune (411002)');
+    await user.click(screen.getByRole('button', { name: 'Save Shopkeeper' }));
+    expect(screen.getByText('Metro Grocery')).toBeInTheDocument();
+
+    const editButtons = screen.getAllByRole('button', { name: 'Edit' });
+    await user.click(editButtons[0]);
+    await user.clear(screen.getByLabelText(/Shop Name/));
+    await user.type(screen.getByLabelText(/Shop Name/), 'Metro Supermart');
+    await user.click(screen.getByRole('button', { name: 'Update Shopkeeper' }));
+    expect(screen.getByText('Metro Supermart')).toBeInTheDocument();
+
+    const removeButtons = screen.getAllByRole('button', { name: 'Remove' });
+    await user.click(removeButtons[0]);
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(screen.queryByText('Metro Supermart')).not.toBeInTheDocument();
+  });
+
+  it('supports adding, editing, removing products and resolving requests on MasterProductsPage', async () => {
+    const user = userEvent.setup();
+    renderRoute('/admin/products');
+
+    await user.click(screen.getByRole('button', { name: 'Add Product' }));
+    await user.type(screen.getByLabelText(/Product Name/), 'Fresh Curd');
+    await user.type(screen.getByLabelText(/Unit \/ Weight/), '400 g');
+    await user.type(screen.getByLabelText(/MRP \(₹\)/), '45');
+    await user.click(screen.getByRole('button', { name: 'Save Product' }));
+    expect(screen.getByText('Fresh Curd')).toBeInTheDocument();
+
+    const editButtons = screen.getAllByRole('button', { name: 'Edit' });
+    await user.click(editButtons[0]);
+    await user.clear(screen.getByLabelText(/Product Name/));
+    await user.type(screen.getByLabelText(/Product Name/), 'Probiotic Curd');
+    await user.click(screen.getByRole('button', { name: 'Update Product' }));
+    expect(screen.getByText('Probiotic Curd')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(screen.getAllByText('approved').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('filters shop-wise inventory and resolves low-stock alerts via Restock +10', async () => {
+    const user = userEvent.setup();
+    renderRoute('/admin/stock');
+
+    await user.selectOptions(screen.getByLabelText('Filter by Stock Level'), 'out_of_stock');
+    expect(screen.getByText('Cold Pressed Orange Juice')).toBeInTheDocument();
+    expect(screen.queryByText('Organic Farm Milk')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Restock +10' }));
+    expect(screen.queryByText('Cold Pressed Orange Juice')).not.toBeInTheDocument();
+  });
+
+  it('inspects order details, assigns delivery partner, and reassigns orders across Admin dispatch screens', async () => {
+    const user = userEvent.setup();
+    const first = renderRoute('/admin/orders');
+
+    const viewBtns = screen.getAllByRole('button', { name: 'View Details' });
+    await user.click(viewBtns[0]);
+    expect(screen.getByRole('heading', { name: /Order Details/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close modal' }));
+    first.unmount();
+
+    const second = renderRoute('/admin/delivery-assignment');
+    await user.click(screen.getByRole('button', { name: 'Assign Partner' }));
+    expect(screen.getByText(/Assigned .* to ORD-1041/)).toBeInTheDocument();
+    second.unmount();
+
+    renderRoute('/admin/reassignment');
+    await user.selectOptions(screen.getByLabelText('Select Order'), 'ORD-1040');
+    await user.selectOptions(screen.getByLabelText('New Shopkeeper'), 'Green Valley Mart');
+    await user.type(screen.getByLabelText('Reason'), 'Out of stock');
+    await user.click(screen.getByRole('button', { name: 'Reassign Order' }));
+    expect(screen.getByText('Order ORD-1040 reassigned to Green Valley Mart.')).toBeInTheDocument();
+  });
+
+  it('validates commission totals and calculates split amounts on MarginsPage', async () => {
+    const user = userEvent.setup();
     renderRoute('/admin/margins');
+
     expect(screen.getByLabelText('Platform Margin (%)')).toHaveValue(10);
     expect(screen.getByLabelText('Shopkeeper Share (%)')).toHaveValue(80);
     expect(screen.getByLabelText('Delivery Partner Share (%)')).toHaveValue(10);
+
+    expect(screen.getByText('₹800.00')).toBeInTheDocument();
+    expect(screen.getAllByText('₹100.00')).toHaveLength(2);
+
+    await user.clear(screen.getByLabelText('Platform Margin (%)'));
+    await user.type(screen.getByLabelText('Platform Margin (%)'), '25');
+    await user.click(screen.getByRole('button', { name: 'Save Margins' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('must be non-negative and total 100%');
+
+    await user.clear(screen.getByLabelText('Platform Margin (%)'));
+    await user.type(screen.getByLabelText('Platform Margin (%)'), '15');
+    await user.clear(screen.getByLabelText('Shopkeeper Share (%)'));
+    await user.type(screen.getByLabelText('Shopkeeper Share (%)'), '75');
+    await user.click(screen.getByRole('button', { name: 'Save Margins' }));
+    expect(screen.getByText('Commission percentages updated.')).toBeInTheDocument();
   });
 
-  it('renders populated validation entries in Admin tables', () => {
-    const first = renderRoute('/admin/products');
-    expect(screen.getByText('Organic Farm Milk')).toBeInTheDocument();
-    first.unmount();
-
-    const second = renderRoute('/admin/orders');
-    expect(screen.getByText('ORD-1041')).toBeInTheDocument();
-    second.unmount();
-
+  it('filters shopkeeper sales reports by date range and shopkeeper on SalesReportsPage', async () => {
+    const user = userEvent.setup();
     renderRoute('/admin/reports');
-    expect(screen.getByText('Green Valley Mart')).toBeInTheDocument();
+
+    expect(screen.getByText('₹55,200')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('From Date'), '2026-12-11');
+    await user.type(screen.getByLabelText('To Date'), '2026-12-11');
+    expect(screen.getByText('₹23,000')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Shopkeeper'), 'Green Valley Mart');
+    expect(screen.getAllByText('₹14,800').length).toBeGreaterThanOrEqual(1);
+
+    await user.click(screen.getByRole('button', { name: 'Reset Filters' }));
+    expect(screen.getByText('₹55,200')).toBeInTheDocument();
   });
 });
 
