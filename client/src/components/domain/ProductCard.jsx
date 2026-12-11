@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import Button from '../common/Button';
 import StatusBadge from '../common/StatusBadge';
 import './ProductCard.css';
@@ -8,6 +9,7 @@ function ProductCard({
   onAdd,
   onIncrement,
   onDecrement,
+  detailPath,
 }) {
   const {
     name,
@@ -26,18 +28,22 @@ function ProductCard({
   const stockStatus = isOutOfStock ? 'out_of_stock' : stock <= 5 ? 'low_stock' : 'in_stock';
   const stockLabel = isOutOfStock ? 'Out of stock' : stock <= 5 ? `Only ${stock} left` : 'In stock';
 
+  const mediaContent = (
+    <div className="product-card-media">
+      {discountPercent > 0 && (
+        <span className="product-card-discount">{discountPercent}% OFF</span>
+      )}
+      {imageUrl ? (
+        <img src={imageUrl} alt={name} />
+      ) : (
+        <span aria-hidden="true">{emoji}</span>
+      )}
+    </div>
+  );
+
   return (
     <article className="product-card">
-      <div className="product-card-media">
-        {discountPercent > 0 && (
-          <span className="product-card-discount">{discountPercent}% OFF</span>
-        )}
-        {imageUrl ? (
-          <img src={imageUrl} alt={name} />
-        ) : (
-          <span aria-hidden="true">{emoji}</span>
-        )}
-      </div>
+      {detailPath ? <Link to={detailPath}>{mediaContent}</Link> : mediaContent}
 
       <div className="product-card-meta">
         <span className="product-card-unit">{unit}</span>
@@ -45,7 +51,9 @@ function ProductCard({
       </div>
 
       <div>
-        <h3 className="product-card-title">{name}</h3>
+        <h3 className="product-card-title">
+          {detailPath ? <Link to={detailPath}>{name}</Link> : name}
+        </h3>
         {shopName && <p className="product-card-shop">{shopName}</p>}
       </div>
 
