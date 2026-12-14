@@ -64,11 +64,15 @@ function OrderPackingPage() {
                   <Button
                     fullWidth
                     onClick={() => {
-                      packOrder(order.id);
-                      setFeedback({
-                        variant: 'success',
-                        text: `Order ${order.id} packed and ready for delivery pickup.`,
-                      });
+                      const res = packOrder(order.id);
+                      setFeedback(
+                        res.ok
+                          ? {
+                              variant: 'success',
+                              text: `Order ${order.id} packed and ready for delivery pickup.`,
+                            }
+                          : { variant: 'danger', text: res.error }
+                      );
                     }}
                   >
                     Mark as Packed
@@ -78,11 +82,15 @@ function OrderPackingPage() {
                     fullWidth
                     variant="outline"
                     onClick={() => {
-                      markOrderPickedUp(order.id);
-                      setFeedback({
-                        variant: 'info',
-                        text: `Order ${order.id} handed over to rider (Picked Up).`,
-                      });
+                      const res = markOrderPickedUp(order.id);
+                      setFeedback(
+                        res.ok
+                          ? {
+                              variant: 'info',
+                              text: `Order ${order.id} handed over to rider (Picked Up).`,
+                            }
+                          : { variant: 'danger', text: res.error }
+                      );
                     }}
                   >
                     Mark Picked Up

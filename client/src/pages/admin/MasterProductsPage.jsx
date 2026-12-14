@@ -12,14 +12,8 @@ import SearchBar from '../../components/common/SearchBar';
 import Dropdown from '../../components/common/Dropdown';
 import Notification from '../../components/common/Notification';
 import EmptyState from '../../components/common/EmptyState';
+import { ADMIN_CATEGORY_OPTIONS } from '../../constants/categories';
 import { getProductAccessStatus, useAdmin } from '../../context/AdminContext';
-
-const CATEGORY_OPTIONS = [
-  { label: 'Dairy & Bakery', value: 'Dairy & Bakery' },
-  { label: 'Fruits & Veg', value: 'Fruits & Veg' },
-  { label: 'Staples & Grains', value: 'Staples & Grains' },
-  { label: 'Beverages', value: 'Beverages' },
-];
 
 const ACCESS_FILTER_OPTIONS = [
   { label: 'Allowed Products', value: 'allowed' },
@@ -418,7 +412,7 @@ function MasterProductsPage() {
           <Dropdown
             id="mp-category"
             label="Category"
-            options={CATEGORY_OPTIONS}
+            options={ADMIN_CATEGORY_OPTIONS}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           />

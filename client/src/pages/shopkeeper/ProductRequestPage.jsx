@@ -7,15 +7,9 @@ import Button from '../../components/common/Button';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
 import Notification from '../../components/common/Notification';
+import { ADMIN_CATEGORY_OPTIONS } from '../../constants/categories';
 import { formatUnitValue, MEASUREMENT_UNIT_OPTIONS } from '../../constants/units';
 import { useShopkeeper } from '../../context/ShopkeeperContext';
-
-const CATEGORY_OPTIONS = [
-  { label: 'Dairy & Bakery', value: 'Dairy & Bakery' },
-  { label: 'Fruits & Veg', value: 'Fruits & Veg' },
-  { label: 'Staples & Grains', value: 'Staples & Grains' },
-  { label: 'Beverages', value: 'Beverages' },
-];
 
 function ProductRequestPage() {
   const { productRequests, submitProductRequest } = useShopkeeper();
@@ -90,7 +84,7 @@ function ProductRequestPage() {
           <Dropdown
             id="req-prod-category"
             label="Category"
-            options={CATEGORY_OPTIONS}
+            options={ADMIN_CATEGORY_OPTIONS}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           />

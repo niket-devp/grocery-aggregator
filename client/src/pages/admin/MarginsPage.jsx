@@ -7,18 +7,12 @@ import Button from '../../components/common/Button';
 import Notification from '../../components/common/Notification';
 import StatCard from '../../components/common/StatCard';
 import DataTable from '../../components/common/DataTable';
+import { ADMIN_CATEGORY_OPTIONS } from '../../constants/categories';
 import { calculateMarginSplit, useAdmin } from '../../context/AdminContext';
-
-const CATEGORY_OPTIONS = [
-  { label: 'Dairy & Bakery', value: 'Dairy & Bakery' },
-  { label: 'Fruits & Veg', value: 'Fruits & Veg' },
-  { label: 'Staples & Grains', value: 'Staples & Grains' },
-  { label: 'Beverages', value: 'Beverages' },
-];
 
 const CALCULATOR_SCOPE_OPTIONS = [
   { label: 'Global Default Rule', value: 'global' },
-  ...CATEGORY_OPTIONS,
+  ...ADMIN_CATEGORY_OPTIONS,
 ];
 
 function MarginsPage() {
@@ -31,7 +25,7 @@ function MarginsPage() {
   );
   const [deliveryPercent, setDeliveryPercent] = useState(String(margins.deliveryPercent));
 
-  const initialCat = CATEGORY_OPTIONS[0].value;
+  const initialCat = ADMIN_CATEGORY_OPTIONS[0].value;
   const initialCatRule = categoryMargins[initialCat] || margins;
   const [selectedCategory, setSelectedCategory] = useState(initialCat);
   const [catPlatformPercent, setCatPlatformPercent] = useState(
@@ -98,7 +92,7 @@ function MarginsPage() {
     }
   };
 
-  const categoryRows = CATEGORY_OPTIONS.map((opt) => {
+  const categoryRows = ADMIN_CATEGORY_OPTIONS.map((opt) => {
     const rule = categoryMargins[opt.value] || margins;
     return {
       category: opt.value,
@@ -203,7 +197,7 @@ function MarginsPage() {
             <Dropdown
               id="margin-category-select"
               label="Category"
-              options={CATEGORY_OPTIONS}
+              options={ADMIN_CATEGORY_OPTIONS}
               value={selectedCategory}
               onChange={(e) => handleCategoryChange(e.target.value)}
             />
@@ -236,6 +230,7 @@ function MarginsPage() {
           <DataTable
             columns={categoryColumns}
             data={categoryRows}
+            rowKey="category"
             ariaLabel="Category margin rules table"
           />
         </div>

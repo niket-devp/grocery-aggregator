@@ -96,8 +96,12 @@ function ShopOrdersPage() {
             <Button
               size="sm"
               onClick={() => {
-                packOrder(row.id);
-                setFeedback({ variant: 'info', text: `Marked ${row.id} as packed.` });
+                const res = packOrder(row.id);
+                setFeedback(
+                  res.ok
+                    ? { variant: 'info', text: `Marked ${row.id} as packed.` }
+                    : { variant: 'danger', text: res.error }
+                );
               }}
             >
               Mark Packed
@@ -108,8 +112,12 @@ function ShopOrdersPage() {
               size="sm"
               variant="outline"
               onClick={() => {
-                markOrderPickedUp(row.id);
-                setFeedback({ variant: 'success', text: `${row.id} handed over for pickup.` });
+                const res = markOrderPickedUp(row.id);
+                setFeedback(
+                  res.ok
+                    ? { variant: 'success', text: `${row.id} handed over for pickup.` }
+                    : { variant: 'danger', text: res.error }
+                );
               }}
             >
               Confirm Pickup

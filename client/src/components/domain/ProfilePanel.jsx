@@ -49,6 +49,7 @@ function ProfilePanel({
   const [notificationsEnabled, setNotificationsEnabled] = useState(
     profile.notificationsEnabled ?? true
   );
+  const [photoError, setPhotoError] = useState(false);
   const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState('');
 
@@ -57,6 +58,10 @@ function ProfilePanel({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
+
+  useEffect(() => {
+    setPhotoError(false);
+  }, [photoUrl]);
 
   useEffect(() => {
     if (!isEditing) {
@@ -188,8 +193,12 @@ function ProfilePanel({
         <form className="stack-md" onSubmit={handleSaveSubmit} noValidate>
           <div className="profile-panel-header">
             <div className="profile-avatar" aria-label="Profile photo preview">
-              {photoUrl ? (
-                <img src={photoUrl} alt={name || 'Profile'} />
+              {photoUrl && !photoError ? (
+                <img
+                  src={photoUrl}
+                  alt={name || 'Profile'}
+                  onError={() => setPhotoError(true)}
+                />
               ) : (
                 <span>{getInitials(name)}</span>
               )}

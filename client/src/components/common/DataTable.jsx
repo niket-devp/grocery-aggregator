@@ -22,7 +22,13 @@ function DataTable({
       const aVal = a[sortConfig.key];
       const bVal = b[sortConfig.key];
       if (aVal === bVal) return 0;
-      const comparison = aVal > bVal ? 1 : -1;
+      const comparison =
+        typeof aVal === 'number' && typeof bVal === 'number'
+          ? aVal - bVal
+          : String(aVal ?? '').localeCompare(String(bVal ?? ''), undefined, {
+              numeric: true,
+              sensitivity: 'base',
+            });
       return sortConfig.direction === 'asc' ? comparison : -comparison;
     });
   }, [data, sortConfig]);

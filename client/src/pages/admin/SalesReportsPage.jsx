@@ -7,6 +7,7 @@ import Button from '../../components/common/Button';
 import StatCard from '../../components/common/StatCard';
 import DataTable from '../../components/common/DataTable';
 import BarChart from '../../components/common/BarChart';
+import Notification from '../../components/common/Notification';
 import { calculateMarginSplit, useAdmin } from '../../context/AdminContext';
 
 function SalesReportsPage() {
@@ -15,6 +16,7 @@ function SalesReportsPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [shopFilter, setShopFilter] = useState('');
+  const isInvalidRange = Boolean(fromDate && toDate && fromDate > toDate);
 
   const shopOptions = useMemo(() => {
     const names = Array.from(new Set(salesEntries.map((entry) => entry.shopName)));
@@ -97,7 +99,14 @@ function SalesReportsPage() {
       />
 
       <Card title="Date-Wise & Shopkeeper Filters">
-        <div className="grid grid-4">
+        <div className="stack-sm">
+          {isInvalidRange && (
+            <Notification
+              variant="warning"
+              message="From date cannot be later than To date."
+            />
+          )}
+          <div className="grid grid-4">
           <Input
             id="report-from"
             label="From Date"
@@ -124,6 +133,7 @@ function SalesReportsPage() {
             <Button variant="secondary" onClick={handleReset}>
               Reset Filters
             </Button>
+          </div>
           </div>
         </div>
       </Card>

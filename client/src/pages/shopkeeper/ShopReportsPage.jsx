@@ -6,6 +6,7 @@ import Button from '../../components/common/Button';
 import StatCard from '../../components/common/StatCard';
 import DataTable from '../../components/common/DataTable';
 import BarChart from '../../components/common/BarChart';
+import Notification from '../../components/common/Notification';
 import { useShopkeeper } from '../../context/ShopkeeperContext';
 
 const SHOP_REPORT_COLUMNS = [
@@ -19,6 +20,7 @@ function ShopReportsPage() {
   const { salesHistory } = useShopkeeper();
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const isInvalidRange = Boolean(fromDate && toDate && fromDate > toDate);
 
   const filtered = useMemo(() => {
     return salesHistory.filter((row) => {
@@ -48,7 +50,14 @@ function ShopReportsPage() {
       />
 
       <Card title="Filter by Date">
-        <div className="grid grid-3">
+        <div className="stack-sm">
+          {isInvalidRange && (
+            <Notification
+              variant="warning"
+              message="From date cannot be later than To date."
+            />
+          )}
+          <div className="grid grid-3">
           <Input
             id="shop-report-from"
             label="From"
@@ -73,6 +82,7 @@ function ShopReportsPage() {
             >
               Reset Filters
             </Button>
+          </div>
           </div>
         </div>
       </Card>
