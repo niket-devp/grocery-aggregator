@@ -15,8 +15,7 @@ function renderRoute(path) {
 describe('Customer Routes & Screens', () => {
   it.each([
     ['/', 'Fresh Groceries Delivered Fast'],
-    ['/categories', 'Product Categories'],
-    ['/products', 'Grocery Catalog'],
+    ['/products', 'Fresh Groceries Delivered Fast'],
     ['/products/prod-1', 'Organic Farm Milk'],
     ['/cart', 'Your Cart'],
     ['/checkout', 'Checkout'],
@@ -91,7 +90,7 @@ describe('Customer Routes & Screens', () => {
     });
 
     renderRoute('/products');
-    expect(screen.getByText('Enter your pincode first')).toBeInTheDocument();
+    expect(screen.getByText('Enter your pincode to view products')).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Delivery Pincode'), '411001');
     await user.click(screen.getByRole('button', { name: 'Check Pincode' }));
@@ -103,14 +102,19 @@ describe('Customer Routes & Screens', () => {
     await user.click(screen.getByRole('button', { name: 'Search' }));
 
     const categorySelect = screen.getByLabelText('Category');
-    await user.selectOptions(categorySelect, 'dairy');
+    await user.click(screen.getByRole('button', { name: /Dairy & Bakery/ }));
     expect(categorySelect).toHaveValue('dairy');
+
+    const unitSelect = screen.getByLabelText('Unit');
+    await user.selectOptions(unitSelect, 'L');
+    expect(unitSelect).toHaveValue('L');
 
     await waitFor(() => {
       const lastUrl = fetchSpy.mock.calls.at(-1)[0];
       expect(lastUrl).toContain('pincode=411001');
       expect(lastUrl).toContain('q=Milk');
       expect(lastUrl).toContain('category=dairy');
+      expect(lastUrl).toContain('unit=L');
       expect(lastUrl).toContain('sort=lowest_price');
     });
   });
@@ -134,6 +138,64 @@ describe('Customer Routes & Screens', () => {
     await user.click(screen.getByRole('button', { name: 'Check Pincode' }));
 
     expect(await screen.findByText('No products available in 999999')).toBeInTheDocument();
+  });
+
+  it('detects pincode, city, state, and country via browser geolocation and Nominatim reverse API', async () => {
+    const user = userEvent.setup();
+    const getCurrentPosition = vi.fn((success) =>
+      success({ coords: { latitude: 18.5204, longitude: 73.8567 } })
+    );
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition },
+      configurable: true,
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url).includes('nominatim.openstreetmap.org/reverse')) {
+        return {
+          ok: true,
+          headers: { get: () => 'application/json' },
+          json: async () => ({
+            address: {
+              postcode: '411001',
+              city: 'Pune',
+              state: 'Maharashtra',
+              country: 'India',
+            },
+          }),
+        };
+      }
+      throw new Error('Offline');
+    });
+
+    renderRoute('/');
+    await user.click(screen.getByRole('button', { name: 'Use Current Location' }));
+
+    expect(await screen.findByText(/Pune, Maharashtra, India/)).toBeInTheDocument();
+    expect(screen.getByText('Organic Farm Milk')).toBeInTheDocument();
+
+    const nominatimCall = fetchSpy.mock.calls.find(([u]) =>
+      String(u).includes('nominatim.openstreetmap.org/reverse')
+    );
+    expect(nominatimCall[0]).toContain('lat=18.5204');
+    expect(nominatimCall[0]).toContain('lon=73.8567');
+    expect(nominatimCall[0]).toContain('addressdetails=1');
+  });
+
+  it('shows accessible error if browser geolocation permission is denied', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'geolocation', {
+      value: {
+        getCurrentPosition: (_success, errorCb) => errorCb({ code: 1 }),
+      },
+      configurable: true,
+    });
+
+    renderRoute('/');
+    await user.click(screen.getByRole('button', { name: 'Use Current Location' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Location permission denied'
+    );
   });
 
   it('supports adding, updating quantities, removing items in cart, validating checkout, and placing an order', async () => {
@@ -207,14 +269,52 @@ describe('Customer Routes & Screens', () => {
     expect(screen.getByText('Submitted rating for Organic Farm Milk.')).toBeInTheDocument();
   });
 
-  it('allows updating profile and adding a new address on ProfilePage', async () => {
+  it('keeps profile read-only until Edit profile is clicked and updates fields on ProfilePage', async () => {
     const user = userEvent.setup();
     renderRoute('/profile');
 
-    await user.clear(screen.getByLabelText(/Full Name/));
-    await user.type(screen.getByLabelText(/Full Name/), 'Aarav M.');
+    const nameInput = screen.getByLabelText(/^Name/);
+    const usernameInput = screen.getByLabelText(/^Username/);
+    const emailInput = screen.getByLabelText(/^Email/);
+    const contactInput = screen.getByLabelText(/^Contact/);
+    const addressInput = screen.getByLabelText(/^Address/);
+    const photoInput = screen.getByLabelText('Photo');
+
+    expect(nameInput).toBeDisabled();
+    expect(usernameInput).toBeDisabled();
+    expect(emailInput).toBeDisabled();
+    expect(contactInput).toBeDisabled();
+    expect(addressInput).toBeDisabled();
+    expect(photoInput).toBeDisabled();
+
+    expect(screen.getByRole('link', { name: 'Contact us' })).toHaveAttribute(
+      'href',
+      'mailto:support@freshcart.in'
+    );
+    const mainArea = screen.getByRole('main');
+    expect(within(mainArea).getByRole('button', { name: 'Login' })).toBeEnabled();
+    expect(within(mainArea).getByRole('button', { name: 'Log out' })).toBeDisabled();
+
+    // Toggle notifications & open Change password modal
+    const notifSwitch = screen.getByRole('switch', { name: 'Notifications' });
+    expect(notifSwitch).toBeChecked();
+    await user.click(notifSwitch);
+    expect(notifSwitch).not.toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: 'Change password' }));
+    expect(screen.getByRole('heading', { name: 'Change Password' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close modal' }));
+
+    // Enable editing via Edit profile button
+    await user.click(screen.getByRole('button', { name: 'Edit profile' }));
+    expect(nameInput).toBeEnabled();
+    expect(contactInput).toBeEnabled();
+
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Aarav M.');
     await user.click(screen.getByRole('button', { name: 'Save Profile' }));
     expect(screen.getByText('Profile details updated.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toBeDisabled();
   });
 
   it('splits orders and delivery partners per shop and captures UPI/banking details on CheckoutPage', async () => {
@@ -315,6 +415,34 @@ describe('Customer Routes & Screens', () => {
     expect(screen.getByRole('button', { name: 'Proceed to Checkout' })).toBeDisabled();
     expect(screen.getByRole('link', { name: 'Browse Groceries' })).toHaveAttribute('href', '/products');
   });
+
+  it('shows Notify Me instead of +- controls on out-of-stock products and adds alert to Notification Center', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Offline'));
+
+    const storefront = renderRoute('/');
+    await user.type(screen.getByLabelText('Delivery Pincode'), '411001');
+    await user.click(screen.getByRole('button', { name: 'Check Pincode' }));
+
+    expect(await screen.findByText('Cold Pressed Orange Juice')).toBeInTheDocument();
+    const notifyButtons = screen.getAllByRole('button', { name: 'Notify Me' });
+    expect(notifyButtons).toHaveLength(1);
+    await user.click(notifyButtons[0]);
+
+    expect(screen.getByRole('button', { name: 'Notified' })).toBeDisabled();
+    expect(screen.getByText(/Out-of-stock alert has been added to your Notification Center/i)).toBeInTheDocument();
+    storefront.unmount();
+
+    // Check product detail page also reflects Notified / Notify Me instead of +-
+    const detailView = renderRoute('/products/prod-4');
+    expect(screen.getByRole('button', { name: 'Notified' })).toBeDisabled();
+    detailView.unmount();
+
+    // Verify notification appears in Notification Center
+    renderRoute('/notifications');
+    expect(screen.getByText('Out of Stock Alert — Cold Pressed Orange Juice')).toBeInTheDocument();
+    expect(screen.getByText(/currently out of stock/i)).toBeInTheDocument();
+  });
 });
 
 describe('Auth & Shop Registration Routes', () => {
@@ -364,14 +492,26 @@ describe('Auth & Shop Registration Routes', () => {
     expect(screen.getByLabelText('Shop Photo')).toHaveAttribute('type', 'file');
     expect(screen.getByLabelText('Required Documents (GST / KYC)')).toHaveAttribute('type', 'file');
 
+    expect(screen.getByLabelText('Your Name')).toHaveValue('Kiran Owner');
+    expect(screen.getByLabelText('Shop Name')).toHaveValue('Kiran Fresh Mart');
+
+    await user.clear(screen.getByLabelText('Your Name'));
     await user.type(screen.getByLabelText('Your Name'), 'Ramesh Patel');
+    await user.clear(screen.getByLabelText('Shop Name'));
     await user.type(screen.getByLabelText('Shop Name'), 'Ramesh Mart');
+    await user.clear(screen.getByLabelText('Mobile Number'));
     await user.type(screen.getByLabelText('Mobile Number'), '9876543210');
+    await user.clear(screen.getByLabelText('Email'));
     await user.type(screen.getByLabelText('Email'), 'ramesh@mart.in');
+    await user.clear(screen.getByLabelText('GST Number'));
     await user.type(screen.getByLabelText('GST Number'), '27ABCDE1234F1Z5');
+    await user.clear(screen.getByLabelText('FSSAI / Trade License Number'));
     await user.type(screen.getByLabelText('FSSAI / Trade License Number'), '11524001000123');
+    await user.clear(screen.getByLabelText('Shop Address'));
     await user.type(screen.getByLabelText('Shop Address'), 'Shop 12, Baner Road');
+    await user.clear(screen.getByLabelText('City'));
     await user.type(screen.getByLabelText('City'), 'Pune');
+    await user.clear(screen.getByLabelText('Pincode'));
     await user.type(screen.getByLabelText('Pincode'), '411001');
     await user.click(screen.getByRole('button', { name: 'Submit Details' }));
 
@@ -417,19 +557,47 @@ describe('Admin Routes & Screens', () => {
     ['/admin/login', 'Admin Sign In'],
     ['/admin', 'Admin Dashboard'],
     ['/admin/shopkeepers', 'Shopkeeper Management'],
+    ['/admin/delivery-partners', 'Delivery Partner Management'],
     ['/admin/products', 'Master Product Catalog'],
     ['/admin/stock', 'Shop-Wise Stock Monitor'],
     ['/admin/notifications', 'Low-Stock Notifications'],
-    ['/admin/orders', 'Orders & Dispatch'],
-    ['/admin/reassignment', 'Order Reassignment'],
-    ['/admin/delivery-assignment', 'Delivery Partner Assignment'],
+    ['/admin/orders', 'Orders Overview'],
     ['/admin/margins', 'Margin Configuration'],
     ['/admin/reports', 'Shopkeeper Sales Reports'],
+    ['/admin/profile', 'Admin Profile'],
   ])('renders %s with heading "%s" when authenticated', (path, heading) => {
     authenticateAdmin();
     renderRoute(path);
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
+
+  it('enforces Edit profile toggle before editing AdminProfilePage', async () => {
+    authenticateAdmin();
+    const user = userEvent.setup();
+    renderRoute('/admin/profile');
+
+    const nameInput = screen.getByLabelText(/^Name/);
+    expect(nameInput).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Login' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Edit profile' }));
+    expect(nameInput).toBeEnabled();
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Vikram R.');
+    await user.click(screen.getByRole('button', { name: 'Save Profile' }));
+    expect(screen.getByText('Profile details updated.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toBeDisabled();
+  });
+
+  it.each(['/admin/reassignment', '/admin/delivery-assignment'])(
+    'does not expose removed manual assignment route %s',
+    (removedPath) => {
+      authenticateAdmin();
+      renderRoute(removedPath);
+      expect(screen.getByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
+    }
+  );
 
   it('validates and signs in on AdminLoginPage with empty default fields', async () => {
     const user = userEvent.setup();
@@ -473,7 +641,7 @@ describe('Admin Routes & Screens', () => {
     expect(screen.queryByText('Metro Supermart')).not.toBeInTheDocument();
   });
 
-  it('allows Admin to switch store state between active, deactive, and pending and enforces /shopkeeper access', async () => {
+  it('allows Admin to switch store state between active, inactive, and pending and enforces /shopkeeper access', async () => {
     authenticateAdmin();
     const user = userEvent.setup();
 
@@ -481,21 +649,21 @@ describe('Admin Routes & Screens', () => {
     const stateSelect = screen.getByLabelText('Store state for Green Valley Mart');
     expect(stateSelect).toHaveValue('active');
 
-    await user.selectOptions(stateSelect, 'deactive');
-    expect(screen.getByText('Updated Green Valley Mart store state to deactive.')).toBeInTheDocument();
-    expect(stateSelect).toHaveValue('deactive');
+    await user.selectOptions(stateSelect, 'inactive');
+    expect(screen.getByText('Updated Green Valley Mart store state to inactive.')).toBeInTheDocument();
+    expect(stateSelect).toHaveValue('inactive');
 
-    await user.selectOptions(screen.getByLabelText('Filter by Status'), 'deactive');
+    await user.selectOptions(screen.getByLabelText('Filter by Status'), 'inactive');
     expect(screen.getByText('Green Valley Mart')).toBeInTheDocument();
     adminView.unmount();
 
-    // Deactivated shopkeeper cannot access /shopkeeper
+    // Inactive shopkeeper cannot access /shopkeeper
     const loginView = renderRoute('/shopkeeper/login');
     await user.type(screen.getByLabelText(/Shopkeeper Username or Email/), 'ramesh@greenvalleymart.in');
     await user.type(screen.getByLabelText(/Password/), 'secret123');
     await user.click(screen.getByRole('button', { name: 'Sign In to Shopkeeper Panel' }));
     expect(screen.getByRole('heading', { name: 'Shopkeeper Access Restricted' })).toBeInTheDocument();
-    expect(screen.getByText('Store Deactivated')).toBeInTheDocument();
+    expect(screen.getByText('Store Inactive')).toBeInTheDocument();
     loginView.unmount();
 
     // Switch to pending, then back to active
@@ -510,17 +678,64 @@ describe('Admin Routes & Screens', () => {
     expect(screen.getByRole('heading', { name: 'Shopkeeper Dashboard' })).toBeInTheDocument();
   });
 
-  it('supports adding, editing, removing products and resolving requests on MasterProductsPage', async () => {
+  it('allows Admin to switch delivery partner state between active, inactive, and pending and enforces /delivery access', async () => {
+    authenticateAdmin();
+    const user = userEvent.setup();
+
+    const adminView = renderRoute('/admin/delivery-partners');
+    const stateSelect = screen.getByLabelText('Partner state for Rohan Verma');
+    expect(stateSelect).toHaveValue('active');
+
+    await user.selectOptions(stateSelect, 'inactive');
+    expect(screen.getByText('Updated Rohan Verma partner state to inactive.')).toBeInTheDocument();
+    expect(stateSelect).toHaveValue('inactive');
+
+    await user.selectOptions(screen.getByLabelText('Filter by Status'), 'inactive');
+    expect(screen.getByText('Rohan Verma')).toBeInTheDocument();
+    adminView.unmount();
+
+    // Inactive delivery partner cannot access /delivery
+    const loginView = renderRoute('/delivery/login');
+    await user.type(screen.getByLabelText(/Delivery Partner Username or Email/), 'rohan.verma@freshcart.in');
+    await user.type(screen.getByLabelText(/Password/), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign In to Delivery Panel' }));
+    expect(screen.getByRole('heading', { name: 'Delivery Partner Access Restricted' })).toBeInTheDocument();
+    expect(screen.getByText('Partner Account Inactive')).toBeInTheDocument();
+    loginView.unmount();
+
+    // Switch to active again
+    const adminSecond = renderRoute('/admin/delivery-partners');
+    await user.selectOptions(screen.getByLabelText('Partner state for Rohan Verma'), 'active');
+    expect(screen.getByText('Updated Rohan Verma partner state to active.')).toBeInTheDocument();
+    adminSecond.unmount();
+
+    renderRoute('/delivery');
+    expect(screen.getByRole('heading', { name: 'Delivery Overview' })).toBeInTheDocument();
+  });
+
+  it('manages products without unit UI, filters allowed/restricted products, and configures pincode access on MasterProductsPage', async () => {
     authenticateAdmin();
     const user = userEvent.setup();
     renderRoute('/admin/products');
 
+    // Units and access/pincode columns are hidden from Admin Products table
+    expect(screen.queryByRole('columnheader', { name: 'Unit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Access' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Allowed Pincodes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Restricted Pincodes' })).not.toBeInTheDocument();
+
+    // Add & edit product without unit inputs
     await user.click(screen.getByRole('button', { name: 'Add Product' }));
+    expect(screen.queryByLabelText(/^Unit/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Quantity/)).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(/Product Name/), 'Fresh Curd');
-    await user.type(screen.getByLabelText(/Unit \/ Weight/), '400 g');
     await user.type(screen.getByLabelText(/MRP \(₹\)/), '45');
+    await user.clear(screen.getByLabelText(/Low-Stock Threshold/));
+    await user.type(screen.getByLabelText(/Low-Stock Threshold/), '12');
+    await user.type(screen.getByLabelText(/Allowed Pincodes/), '411001');
     await user.click(screen.getByRole('button', { name: 'Save Product' }));
     expect(screen.getByText('Fresh Curd')).toBeInTheDocument();
+    expect(screen.getByText('12')).toBeInTheDocument();
 
     const editButtons = screen.getAllByRole('button', { name: 'Edit' });
     await user.click(editButtons[0]);
@@ -529,45 +744,128 @@ describe('Admin Routes & Screens', () => {
     await user.click(screen.getByRole('button', { name: 'Update Product' }));
     expect(screen.getByText('Probiotic Curd')).toBeInTheDocument();
 
+    // Manage pincode restrictions for Probiotic Curd
+    const pincodeBtns = screen.getAllByRole('button', { name: 'Pincodes' });
+    await user.click(pincodeBtns[0]);
+    const pinInput = screen.getByLabelText('Enter 6-Digit Pincode');
+    await user.click(screen.getByRole('button', { name: '411001' }));
+    expect(pinInput).toHaveValue('411001');
+    await user.clear(pinInput);
+    await user.type(pinInput, '400001');
+    await user.click(screen.getByRole('button', { name: 'Restrict Pincode' }));
+    await user.click(screen.getByRole('button', { name: 'Close modal' }));
+
+    // Filter Restricted Products vs Allowed Products
+    await user.selectOptions(screen.getByLabelText('Filter Products'), 'restricted');
+    expect(screen.getByText('Probiotic Curd')).toBeInTheDocument();
+    expect(screen.queryByText('Organic Farm Milk')).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Filter Products'), 'allowed');
+    expect(screen.getByText('Organic Farm Milk')).toBeInTheDocument();
+    expect(screen.queryByText('Probiotic Curd')).not.toBeInTheDocument();
+
+    // Combined filter: Allowed + Pincode 400001 excludes Fresh Shimla Apples, includes Organic Farm Milk
+    await user.type(screen.getByLabelText('Filter by Pincode'), '400001');
+    expect(screen.getByText('Organic Farm Milk')).toBeInTheDocument();
+    expect(screen.queryByText('Fresh Shimla Apples')).not.toBeInTheDocument();
+
+    // Combined filter: Restricted + Pincode 400001 shows Fresh Shimla Apples & Probiotic Curd
+    await user.selectOptions(screen.getByLabelText('Filter Products'), 'restricted');
+    expect(screen.getByText('Fresh Shimla Apples')).toBeInTheDocument();
+    expect(screen.getByText('Probiotic Curd')).toBeInTheDocument();
+    expect(screen.queryByText('Organic Farm Milk')).not.toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('Filter by Pincode'));
+    await user.selectOptions(screen.getByLabelText('Filter Products'), '');
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     expect(screen.getAllByText('approved').length).toBeGreaterThanOrEqual(2);
+
+    // Toggle sections individually or together vertically
+    const catalogBtn = screen.getByRole('button', { name: /Common Product List/ });
+    const requestsBtn = screen.getByRole('button', { name: /Selling Permission Requests/ });
+    expect(catalogBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(requestsBtn).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(requestsBtn);
+    expect(screen.queryByRole('heading', { name: 'Selling Permission Requests' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Common Product List' })).toBeInTheDocument();
+
+    await user.click(catalogBtn);
+    expect(screen.getByText('No section selected')).toBeInTheDocument();
+
+    await user.click(requestsBtn);
+    expect(screen.getByRole('heading', { name: 'Selling Permission Requests' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Common Product List' })).not.toBeInTheDocument();
+
+    await user.click(catalogBtn);
+    expect(screen.getByRole('heading', { name: 'Common Product List' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Selling Permission Requests' })).toBeInTheDocument();
   });
 
-  it('filters shop-wise inventory and resolves low-stock alerts via Restock +10', async () => {
+  it('triggers low-stock alert when Admin raises a product threshold above shop stock', async () => {
     authenticateAdmin();
     const user = userEvent.setup();
-    renderRoute('/admin/stock');
+    renderRoute('/admin/products');
 
+    expect(screen.getByText('Low-Stock Alerts: 3')).toBeInTheDocument();
+
+    // Edit Organic Farm Milk (stock 24 in Green Valley Mart, threshold 8 -> raise to 30)
+    const editBtns = screen.getAllByRole('button', { name: 'Edit' });
+    await user.click(editBtns[0]);
+    await user.clear(screen.getByLabelText(/Low-Stock Threshold/));
+    await user.type(screen.getByLabelText(/Low-Stock Threshold/), '30');
+    await user.click(screen.getByRole('button', { name: 'Update Product' }));
+
+    expect(screen.getByText('Low-Stock Alerts: 4')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Low-Stock Alerts' }));
+    expect(screen.getByText('Low Stock Alert — Green Valley Mart')).toBeInTheDocument();
+    expect(
+      screen.getByText('Organic Farm Milk has 24 units remaining (threshold: 30).')
+    ).toBeInTheDocument();
+  });
+
+  it('removes restock from Admin and delivers low-stock alerts to Shopkeeper Notifications', async () => {
+    approveShopkeeper();
+    authenticateAdmin();
+    const user = userEvent.setup();
+    const stockView = renderRoute('/admin/stock');
+
+    expect(screen.queryByRole('button', { name: /Restock/i })).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Filter by Stock Level'), 'out_of_stock');
     expect(screen.getByText('Cold Pressed Orange Juice')).toBeInTheDocument();
     expect(screen.queryByText('Organic Farm Milk')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Restock +10' }));
-    expect(screen.queryByText('Cold Pressed Orange Juice')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Alert Shopkeeper' }));
+    expect(
+      screen.getByText('Low-stock alert sent to City Fresh Store for Cold Pressed Orange Juice.')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Alert Sent' })).toBeInTheDocument();
+    stockView.unmount();
+
+    const notifAdminView = renderRoute('/admin/notifications');
+    expect(screen.queryByRole('button', { name: /Restock/i })).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Alert Shopkeeper' })[0]);
+    expect(screen.getByText(/Sent low-stock alert to/)).toBeInTheDocument();
+    notifAdminView.unmount();
+
+    renderRoute('/shopkeeper/notifications');
+    expect(screen.getByText('Out of Stock Alert — Cold Pressed Orange Juice')).toBeInTheDocument();
+    expect(screen.getByText(/Admin sent a low-stock alert for Cold Pressed Orange Juice/)).toBeInTheDocument();
   });
 
-  it('inspects order details, assigns delivery partner, and reassigns orders across Admin dispatch screens', async () => {
+  it('inspects order details without manual order or delivery reassignment actions', async () => {
     authenticateAdmin();
     const user = userEvent.setup();
-    const first = renderRoute('/admin/orders');
+    renderRoute('/admin/orders');
+
+    expect(screen.queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Assign Rider' })).not.toBeInTheDocument();
 
     const viewBtns = screen.getAllByRole('button', { name: 'View Details' });
     await user.click(viewBtns[0]);
     expect(screen.getByRole('heading', { name: /Order Details/ })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Close modal' }));
-    first.unmount();
-
-    const second = renderRoute('/admin/delivery-assignment');
-    await user.click(screen.getByRole('button', { name: 'Assign Partner' }));
-    expect(screen.getByText(/Assigned .* to ORD-1041/)).toBeInTheDocument();
-    second.unmount();
-
-    renderRoute('/admin/reassignment');
-    await user.selectOptions(screen.getByLabelText('Select Order'), 'ORD-1040');
-    await user.selectOptions(screen.getByLabelText('New Shopkeeper'), 'Green Valley Mart');
-    await user.type(screen.getByLabelText('Reason'), 'Out of stock');
-    await user.click(screen.getByRole('button', { name: 'Reassign Order' }));
-    expect(screen.getByText('Order ORD-1040 reassigned to Green Valley Mart.')).toBeInTheDocument();
   });
 
   it('validates commission totals and calculates split amounts on MarginsPage', async () => {
@@ -593,6 +891,20 @@ describe('Admin Routes & Screens', () => {
     await user.type(screen.getByLabelText('Shopkeeper Share (%)'), '75');
     await user.click(screen.getByRole('button', { name: 'Save Margins' }));
     expect(screen.getByText('Commission percentages updated.')).toBeInTheDocument();
+
+    // Category-wise margin configuration
+    await user.selectOptions(screen.getByLabelText('Category'), 'Beverages');
+    expect(screen.getByLabelText('Category Platform (%)')).toHaveValue(15);
+    await user.clear(screen.getByLabelText('Category Platform (%)'));
+    await user.type(screen.getByLabelText('Category Platform (%)'), '20');
+    await user.clear(screen.getByLabelText('Category Shopkeeper (%)'));
+    await user.type(screen.getByLabelText('Category Shopkeeper (%)'), '70');
+    await user.click(screen.getByRole('button', { name: 'Save Category Margin' }));
+    expect(screen.getByText('Updated category margin for Beverages.')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Margin Rule Scope'), 'Beverages');
+    expect(screen.getByText('₹200.00')).toBeInTheDocument();
+    expect(screen.getByText('₹700.00')).toBeInTheDocument();
   });
 
   it('filters shopkeeper sales reports by date range and shopkeeper on SalesReportsPage', async () => {
@@ -644,15 +956,9 @@ describe('Shopkeeper Access Gate & Routes', () => {
     await user.type(screen.getByLabelText('Password'), 'secret123');
     await user.click(screen.getByRole('button', { name: 'Sign In' }));
 
-    // 2. Submit shop registration
-    await user.type(screen.getByLabelText('Your Name'), 'Kiran Owner');
+    // 2. Submit prefilled shop registration
+    await user.clear(screen.getByLabelText('Shop Name'));
     await user.type(screen.getByLabelText('Shop Name'), 'Kiran Mart');
-    await user.type(screen.getByLabelText('Mobile Number'), '9876500001');
-    await user.type(screen.getByLabelText('Email'), 'kiran@mart.in');
-    await user.type(screen.getByLabelText('GST Number'), '27ABCDE1234F1Z5');
-    await user.type(screen.getByLabelText('Shop Address'), 'MG Road');
-    await user.type(screen.getByLabelText('City'), 'Pune');
-    await user.type(screen.getByLabelText('Pincode'), '411001');
     await user.click(screen.getByRole('button', { name: 'Submit Details' }));
     custLogin.unmount();
 
@@ -703,11 +1009,29 @@ describe('Shopkeeper Access Gate & Routes', () => {
     ['/shopkeeper/inventory', 'Inventory & Pricing'],
     ['/shopkeeper/orders', 'Shop Orders'],
     ['/shopkeeper/packing', 'Order Packing'],
+    ['/shopkeeper/notifications', 'Shopkeeper Notifications'],
     ['/shopkeeper/reports', 'Sales & Order Reports'],
   ])('renders %s with heading "%s" once approved by Admin', (path, heading) => {
     approveShopkeeper();
     renderRoute(path);
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+  });
+
+  it('enforces Edit profile toggle before editing ShopProfilePage', async () => {
+    approveShopkeeper();
+    const user = userEvent.setup();
+    renderRoute('/shopkeeper/profile');
+
+    const shopNameInput = screen.getByLabelText(/^Shop Name/);
+    expect(shopNameInput).toBeDisabled();
+    expect(screen.getByLabelText(/^Name/)).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Edit profile' }));
+    expect(shopNameInput).toBeEnabled();
+    await user.clear(shopNameInput);
+    await user.type(shopNameInput, 'Green Valley Supermart');
+    await user.click(screen.getByRole('button', { name: 'Save Profile' }));
+    expect(screen.getByText('Profile details updated.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Shop Name/)).toBeDisabled();
   });
 
   it('registers shop with GST, photo, and document upload on ShopRegistrationPage', async () => {
@@ -735,10 +1059,12 @@ describe('Shopkeeper Access Gate & Routes', () => {
     const reqView = renderRoute('/shopkeeper/product-requests');
 
     await user.type(screen.getByLabelText(/Product Name/), 'A2 Desi Ghee');
-    await user.type(screen.getByLabelText(/Unit \/ Weight/), '500 ml');
+    await user.type(screen.getByLabelText(/Quantity/), '500');
+    await user.selectOptions(screen.getByLabelText(/^Unit/), 'ml');
     await user.type(screen.getByLabelText(/Proposed MRP/), '650');
     await user.click(screen.getByRole('button', { name: 'Submit Product Request' }));
     expect(screen.getByText('A2 Desi Ghee')).toBeInTheDocument();
+    expect(screen.getAllByText('500 ml').length).toBeGreaterThanOrEqual(1);
     reqView.unmount();
 
     const catView = renderRoute('/shopkeeper/catalog');
@@ -758,6 +1084,9 @@ describe('Shopkeeper Access Gate & Routes', () => {
 
     const updateBtns = screen.getAllByRole('button', { name: 'Update Price & Discount' });
     await user.click(updateBtns[0]);
+    await user.clear(screen.getByLabelText(/Quantity/));
+    await user.type(screen.getByLabelText(/Quantity/), '1');
+    await user.selectOptions(screen.getByLabelText(/^Unit/), 'L');
     await user.clear(screen.getByLabelText(/Selling Price/));
     await user.type(screen.getByLabelText(/Selling Price/), '999');
     await user.click(screen.getByRole('button', { name: 'Save Pricing' }));
@@ -770,6 +1099,25 @@ describe('Shopkeeper Access Gate & Routes', () => {
     priceView.unmount();
 
     renderRoute('/shopkeeper/inventory');
+    expect(screen.queryByRole('button', { name: /Restock/i })).not.toBeInTheDocument();
+
+    // Add stock via Add button
+    const addStockBtns = screen.getAllByRole('button', { name: 'Add' });
+    await user.click(addStockBtns[0]);
+    await user.clear(screen.getByLabelText('Quantity to Add'));
+    await user.type(screen.getByLabelText('Quantity to Add'), '5');
+    await user.click(screen.getByRole('button', { name: 'Confirm Add' }));
+    expect(screen.getByText('Added 5 units for Organic Farm Milk.')).toBeInTheDocument();
+
+    // Remove stock via Remove button
+    const removeStockBtns = screen.getAllByRole('button', { name: 'Remove' });
+    await user.click(removeStockBtns[0]);
+    await user.clear(screen.getByLabelText('Quantity to Remove'));
+    await user.type(screen.getByLabelText('Quantity to Remove'), '2');
+    await user.click(screen.getByRole('button', { name: 'Confirm Remove' }));
+    expect(screen.getByText('Removed 2 units for Organic Farm Milk.')).toBeInTheDocument();
+
+    // Edit Stock blocks negative stock
     const editStockBtns = screen.getAllByRole('button', { name: 'Edit Stock' });
     await user.click(editStockBtns[0]);
     await user.clear(screen.getByLabelText(/Available Stock Quantity/));
@@ -809,31 +1157,168 @@ describe('Shopkeeper Access Gate & Routes', () => {
   });
 });
 
-describe('Delivery Partner Routes & Screens', () => {
+function authenticateDelivery() {
+  window.sessionStorage.setItem(
+    'freshcart-delivery-state',
+    JSON.stringify({
+      loggedInPartnerEmail: 'rohan.verma@freshcart.in',
+      partnerRequests: [
+        {
+          id: 'dp-1',
+          name: 'Rohan Verma',
+          username: 'rider_rohan',
+          email: 'rohan.verma@freshcart.in',
+          phone: '9876500000',
+          status: 'active',
+        },
+      ],
+    })
+  );
+}
+
+describe('Delivery Partner Access Gate & Routes', () => {
+  it.each(['/delivery', '/delivery/orders', '/delivery/earnings', '/delivery/profile'])(
+    'redirects %s to Delivery Partner Sign In when not logged in and shows Access Restricted for unapproved accounts',
+    async (protectedPath) => {
+      const unauth = renderRoute(protectedPath);
+      expect(screen.getByRole('heading', { name: 'Delivery Partner Sign In' })).toBeInTheDocument();
+      unauth.unmount();
+    }
+  );
+
+  it('requires user login on DeliveryRegisterPage, delivers credentials after Admin approval, and unlocks /delivery', async () => {
+    const user = userEvent.setup();
+
+    // 1. Guest blocked on /delivery/register
+    const guestReg = renderRoute('/delivery/register');
+    expect(
+      screen.getByRole('heading', { name: 'Login Required to Register Delivery Partner' })
+    ).toBeInTheDocument();
+    guestReg.unmount();
+
+    // 2. User logs in before registering as delivery partner
+    const custLogin = renderRoute('/login?redirect=/delivery/register');
+    await user.type(screen.getByLabelText('Email'), 'neha.rider@freshcart.in');
+    await user.type(screen.getByLabelText('Password'), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    expect(screen.getByRole('heading', { name: 'Delivery Partner Registration' })).toBeInTheDocument();
+    const formArea = screen.getByRole('main');
+    expect(within(formArea).getByLabelText(/Full Name/)).toHaveValue('Neha Rider');
+    expect(within(formArea).getByLabelText(/Email/)).toHaveValue('neha@rider.in');
+    await user.click(within(formArea).getByRole('button', { name: 'Submit Details' }));
+    expect(screen.getByText('Delivery Partner Request Submitted')).toBeInTheDocument();
+    custLogin.unmount();
+
+    // 3. Pending delivery partner restricted on login
+    const pendingLogin = renderRoute('/delivery/login');
+    expect(screen.getByLabelText(/Delivery Partner Username or Email/)).toHaveValue('');
+    expect(screen.getByLabelText(/Password/)).toHaveValue('');
+    await user.type(screen.getByLabelText(/Delivery Partner Username or Email/), 'neha@rider.in');
+    await user.type(screen.getByLabelText(/Password/), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign In to Delivery Panel' }));
+    expect(screen.getByRole('heading', { name: 'Delivery Partner Access Restricted' })).toBeInTheDocument();
+    expect(screen.getByText('Waiting for Admin Approval')).toBeInTheDocument();
+    pendingLogin.unmount();
+
+    // 4. Admin approves delivery partner request -> generates username & password notification
+    authenticateAdmin();
+    const admin = renderRoute('/admin/delivery-partners');
+    const approveButtons = screen.getAllByRole('button', { name: 'Approve' });
+    await user.click(approveButtons[0]);
+    admin.unmount();
+
+    // 5. Logged-in user checks /notifications and reads generated credentials
+    const notifView = renderRoute('/notifications');
+    expect(screen.getByText('Delivery Partner Approved — Neha Rider')).toBeInTheDocument();
+    const usernameValue = screen.getByText(/^rider_neharider_/).textContent;
+    const passwordValue = screen.getByText(/^Rider@/).textContent;
+    notifView.unmount();
+
+    // 6. Wrong password rejected; generated username + password unlocks /delivery
+    const dpLogin = renderRoute('/delivery/login');
+    await user.type(screen.getByLabelText(/Delivery Partner Username or Email/), usernameValue);
+    await user.type(screen.getByLabelText(/Password/), 'wrongpass');
+    await user.click(screen.getByRole('button', { name: 'Sign In to Delivery Panel' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Invalid password');
+
+    await user.clear(screen.getByLabelText(/Password/));
+    await user.type(screen.getByLabelText(/Password/), passwordValue);
+    await user.click(screen.getByRole('button', { name: 'Sign In to Delivery Panel' }));
+    expect(screen.getByRole('heading', { name: 'Delivery Overview' })).toBeInTheDocument();
+  });
+
   it.each([
+    ['/delivery/login', 'Delivery Partner Sign In'],
     ['/delivery', 'Delivery Overview'],
     ['/delivery/orders', 'Assigned Orders'],
-    ['/delivery/earnings', 'Completed Orders & Earnings'],
+    ['/delivery/orders/ORD-1039', 'Order Details — ORD-1039'],
+    ['/delivery/pickup', 'Pickup Confirmation'],
+    ['/delivery/complete', 'Delivery Confirmation'],
+    ['/delivery/history', 'Completed Order History'],
+    ['/delivery/earnings', 'Earnings Dashboard'],
     ['/delivery/profile', 'Delivery Partner Profile'],
-  ])('renders %s with heading "%s"', (path, heading) => {
+  ])('renders %s with heading "%s" when approved', (path, heading) => {
+    authenticateDelivery();
     renderRoute(path);
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
   });
 
-  it('allows changing availability on DeliveryProfilePage', async () => {
+  it('supports viewing assigned order details, confirming pickup, completing delivery, and crediting earnings', async () => {
+    authenticateDelivery();
+    const user = userEvent.setup();
+
+    const ordersView = renderRoute('/delivery/orders');
+    expect(screen.getByText('ORD-1039')).toBeInTheDocument();
+    expect(screen.getByText('Green Valley Mart')).toBeInTheDocument();
+    expect(screen.getByText('Meera Iyer')).toBeInTheDocument();
+    ordersView.unmount();
+
+    const pickupView = renderRoute('/delivery/pickup/ORD-1039');
+    await user.click(screen.getByRole('button', { name: 'Confirm Order Pickup' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Verify all grocery items');
+
+    const checkboxes = screen.getAllByRole('checkbox');
+    await user.click(checkboxes[0]);
+    await user.click(checkboxes[1]);
+    await user.click(screen.getByRole('button', { name: 'Confirm Order Pickup' }));
+    expect(screen.getByText('Pickup Confirmed — ORD-1039')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Start & Go to Delivery Confirmation' }));
+
+    expect(screen.getByRole('heading', { name: 'Delivery Confirmation' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm Delivery & Complete Order' }));
+    expect(screen.getByText('Order ORD-1039 Delivered!')).toBeInTheDocument();
+    pickupView.unmount();
+
+    const historyView = renderRoute('/delivery/history');
+    expect(screen.getByText('ORD-1039')).toBeInTheDocument();
+    expect(screen.getByText('ORD-1035')).toBeInTheDocument();
+    historyView.unmount();
+
+    renderRoute('/delivery/earnings');
+    expect(screen.getAllByText('ORD-1035').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('ORD-1039').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('FreshBasket Hub → Baner')).toBeInTheDocument();
+    expect(screen.getByText('₹230.00')).toBeInTheDocument();
+  });
+
+  it('keeps DeliveryProfilePage read-only until Edit profile is clicked and updates availability', async () => {
+    authenticateDelivery();
     const user = userEvent.setup();
     renderRoute('/delivery/profile');
 
     const availability = screen.getByLabelText('Availability');
+    expect(availability).toBeDisabled();
     expect(availability).toHaveValue('available');
-    await user.selectOptions(availability, 'offline');
-    expect(availability).toHaveValue('offline');
-  });
 
-  it('renders populated validation entries on CompletedEarningsPage', () => {
-    renderRoute('/delivery/earnings');
-    expect(screen.getByText('ORD-1035')).toBeInTheDocument();
-    expect(screen.getByText('FreshBasket Hub → Baner')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit profile' }));
+    expect(availability).toBeEnabled();
+    await user.selectOptions(availability, 'offline');
+    await user.click(screen.getByRole('button', { name: 'Save Profile' }));
+
+    expect(screen.getByText('Profile details updated.')).toBeInTheDocument();
+    expect(screen.getByText('Status: Offline')).toBeInTheDocument();
+    expect(screen.getByLabelText('Availability')).toBeDisabled();
   });
 });
 

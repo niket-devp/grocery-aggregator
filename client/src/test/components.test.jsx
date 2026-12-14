@@ -160,7 +160,7 @@ describe('Display & Feedback Components', () => {
     render(
       <div>
         <StatusBadge status="delivered" />
-        <StatusBadge status="deactive" />
+        <StatusBadge status="inactive" />
         <StatusBadge status="low_stock" />
         <StatusBadge status="rejected" />
         <StatusBadge status="return_requested" />
@@ -171,7 +171,7 @@ describe('Display & Feedback Components', () => {
     );
 
     expect(screen.getByText('delivered')).toHaveClass('badge', 'badge-success');
-    expect(screen.getByText('deactive')).toHaveClass('badge', 'badge-danger');
+    expect(screen.getByText('inactive')).toHaveClass('badge', 'badge-danger');
     expect(screen.getByText('low stock')).toHaveClass('badge', 'badge-warning');
     expect(screen.getByText('rejected')).toHaveClass('badge', 'badge-danger');
     expect(screen.getByText('return requested')).toHaveClass('badge', 'badge-warning');
@@ -306,6 +306,7 @@ describe('Domain Grocery Cards', () => {
     const onAdd = vi.fn();
     const onIncrement = vi.fn();
     const onDecrement = vi.fn();
+    const onNotify = vi.fn();
 
     const product = {
       id: 'p1',
@@ -343,8 +344,23 @@ describe('Domain Grocery Cards', () => {
     expect(onIncrement).toHaveBeenCalledWith(product);
     expect(onDecrement).toHaveBeenCalledWith(product);
 
-    rerender(<ProductCard product={{ ...product, stock: 0 }} quantity={0} />);
-    expect(screen.getByRole('button', { name: 'Unavailable' })).toBeDisabled();
+    rerender(
+      <ProductCard product={{ ...product, stock: 0 }} quantity={0} onNotify={onNotify} />
+    );
+    const notifyBtn = screen.getByRole('button', { name: 'Notify Me' });
+    expect(notifyBtn).toBeEnabled();
+    await user.click(notifyBtn);
+    expect(onNotify).toHaveBeenCalledWith({ ...product, stock: 0 });
+
+    rerender(
+      <ProductCard
+        product={{ ...product, stock: 0 }}
+        quantity={0}
+        onNotify={onNotify}
+        isNotified
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Notified' })).toBeDisabled();
   });
 
   it('renders CategoryCard with active state and click handler', async () => {

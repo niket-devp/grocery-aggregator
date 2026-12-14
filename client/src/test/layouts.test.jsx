@@ -90,11 +90,14 @@ describe('Role Layouts & Responsive Shell', () => {
     ROLE_LINKS[ROLES.CUSTOMER].forEach((link) => {
       expect(screen.getByRole('link', { name: link.label })).toHaveAttribute('href', link.to);
     });
+    expect(screen.queryByRole('link', { name: 'Categories' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Products' })).not.toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: /Switch to (dark|light) theme/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Login' })).toHaveAttribute('href', '/login');
     expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute('href', '/register');
     expect(screen.getByRole('link', { name: 'Register Your Shop' })).toHaveAttribute('href', '/register-shop');
+    expect(screen.getByRole('link', { name: 'Register as Delivery Partner' })).toHaveAttribute('href', '/delivery/register');
     expect(screen.queryByRole('link', { name: 'Shopkeeper Portal' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Delivery Portal' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Admin Portal' })).not.toBeInTheDocument();
@@ -112,6 +115,8 @@ describe('Role Layouts & Responsive Shell', () => {
     ROLE_LINKS[ROLES.ADMIN].forEach((link) => {
       expect(screen.getByRole('link', { name: link.label })).toHaveAttribute('href', link.to);
     });
+    expect(screen.queryByRole('link', { name: 'Order Reassignment' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Delivery Assignment' })).not.toBeInTheDocument();
   });
 
   it('renders ShopkeeperLayout with all shopkeeper links and store status badge', () => {
@@ -119,6 +124,7 @@ describe('Role Layouts & Responsive Shell', () => {
 
     expect(screen.getAllByText('Shopkeeper Hub').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Shopkeeper')).toBeInTheDocument();
+    expect(screen.getByText('Alerts: 0')).toBeInTheDocument();
     expect(screen.getByText('Store Status: Active')).toBeInTheDocument();
 
     ROLE_LINKS[ROLES.SHOPKEEPER].forEach((link) => {
