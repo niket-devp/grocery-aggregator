@@ -48,22 +48,29 @@ export function getDeliveryPartnerForShop(shopName) {
   return SHOP_DELIVERY_PARTNERS[shopName] || 'Vikram Singh';
 }
 
+function roundCurrency(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
 export function calculateCartTotals(cartItems) {
   let itemCount = 0;
   let mrpTotal = 0;
   let subtotal = 0;
 
   cartItems.forEach((item) => {
-    const qty = item.quantity || 0;
-    const unitMrp = item.mrp && item.mrp > item.price ? item.mrp : item.price;
+    const qty = Math.max(0, Number(item.quantity) || 0);
+    const price = Math.max(0, Number(item.price) || 0);
+    const unitMrp = item.mrp && item.mrp > price ? Number(item.mrp) : price;
     itemCount += qty;
     mrpTotal += unitMrp * qty;
-    subtotal += item.price * qty;
+    subtotal += price * qty;
   });
 
-  const discount = Math.max(0, mrpTotal - subtotal);
+  mrpTotal = roundCurrency(mrpTotal);
+  subtotal = roundCurrency(subtotal);
+  const discount = roundCurrency(Math.max(0, mrpTotal - subtotal));
   const deliveryFee = subtotal === 0 || subtotal >= 499 ? 0 : 25;
-  const total = subtotal + deliveryFee;
+  const total = roundCurrency(subtotal + deliveryFee);
 
   return { itemCount, mrpTotal, subtotal, discount, deliveryFee, total };
 }
@@ -178,10 +185,50 @@ export function CustomerProvider({ children }) {
 
   const addAddress = (newAddress) => {
     const id = `addr-${Date.now()}`;
-    setCustomer((prev) => ({
-      ...prev,
-      addresses: [...prev.addresses, { ...newAddress, id }],
+    const shouldBeDefault = Boolean(newAddress.isDefault) || customer.addresses.length === 0;
+    const baseAddresses = shouldBeDefault
+      ? customer.addresses.map((a) => ({ ...a, isDefault: false }))
+      : customer.addresses;
+    const nextAddresses = [
+      ...baseAddresses,
+      { ...newAddress, id, isDefault: shouldBeDefault },
+    ];
+    persistAuth({ ...customer, addresses: nextAddresses }, isAuthenticated);
+  };
+
+  const updateAddress = (addressId, updates) => {
+    const wantsDefault = updates.isDefault === true;
+    const nextAddresses = customer.addresses.map((addr) => {
+      if (addr.id === addressId) {
+        return { ...addr, ...updates };
+      }
+      return wantsDefault ? { ...addr, isDefault: false } : addr;
+    });
+    persistAuth({ ...customer, addresses: nextAddresses }, isAuthenticated);
+  };
+
+  const removeAddress = (addressId) => {
+    const remaining = customer.addresses.filter((addr) => addr.id !== addressId);
+    if (remaining.length > 0 && !remaining.some((a) => a.isDefault)) {
+      remaining[0] = { ...remaining[0], isDefault: true };
+    }
+    persistAuth({ ...customer, addresses: remaining }, isAuthenticated);
+  };
+
+  const setDefaultAddress = (addressId) => {
+    const nextAddresses = customer.addresses.map((addr) => ({
+      ...addr,
+      isDefault: addr.id === addressId,
     }));
+    const target = nextAddresses.find((a) => a.id === addressId);
+    persistAuth(
+      {
+        ...customer,
+        addresses: nextAddresses,
+        defaultPincode: target?.pincode || customer.defaultPincode,
+      },
+      isAuthenticated
+    );
   };
 
   const addToCart = (product) => {
@@ -243,11 +290,11 @@ export function CustomerProvider({ children }) {
     return shopGroups.reduce(
       (acc, group) => ({
         itemCount: acc.itemCount + group.totals.itemCount,
-        mrpTotal: acc.mrpTotal + group.totals.mrpTotal,
-        subtotal: acc.subtotal + group.totals.subtotal,
-        discount: acc.discount + group.totals.discount,
-        deliveryFee: acc.deliveryFee + group.totals.deliveryFee,
-        total: acc.total + group.totals.total,
+        mrpTotal: roundCurrency(acc.mrpTotal + group.totals.mrpTotal),
+        subtotal: roundCurrency(acc.subtotal + group.totals.subtotal),
+        discount: roundCurrency(acc.discount + group.totals.discount),
+        deliveryFee: roundCurrency(acc.deliveryFee + group.totals.deliveryFee),
+        total: roundCurrency(acc.total + group.totals.total),
       }),
       { itemCount: 0, mrpTotal: 0, subtotal: 0, discount: 0, deliveryFee: 0, total: 0 }
     );
@@ -498,6 +545,9 @@ export function CustomerProvider({ children }) {
         logoutCustomer,
         updateProfile,
         addAddress,
+        updateAddress,
+        removeAddress,
+        setDefaultAddress,
         cartItems,
         shopGroups,
         addToCart,

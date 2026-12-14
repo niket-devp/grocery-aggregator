@@ -230,19 +230,25 @@
         "id": "addr-1",
         "label": "Home",
         "fullName": "Aarav Sharma",
-        "phone": "+91 98765 43210",
+        "phone": "9876543210",
         "street": "Flat 402, Baner Residency, Baner Road",
+        "landmark": "Near Baner High Street",
         "city": "Pune",
-        "pincode": "411001"
+        "state": "Maharashtra",
+        "pincode": "411001",
+        "isDefault": true
       },
       {
         "id": "addr-2",
         "label": "Work",
         "fullName": "Aarav Sharma",
-        "phone": "+91 98765 43210",
+        "phone": "9876543210",
         "street": "Tower B, MG Road Tech Park",
+        "landmark": "Opp. Camp Plaza",
         "city": "Pune",
-        "pincode": "411001"
+        "state": "Maharashtra",
+        "pincode": "411001",
+        "isDefault": false
       }
     ]
   },

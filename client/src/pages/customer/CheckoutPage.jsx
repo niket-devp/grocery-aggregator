@@ -37,15 +37,28 @@ function CheckoutPage() {
   const navigate = useNavigate();
   const { customer, cartItems, shopGroups, cartTotals, placeOrder } = useCustomer();
   const { pincode } = usePincode();
-  const primaryAddress = customer.addresses[0] || {};
+  const primaryAddress =
+    customer.addresses.find((a) => a.isDefault) || customer.addresses[0] || {};
 
-  const [fullName, setFullName] = useState(customer.name || '');
-  const [phone, setPhone] = useState(customer.phone || '');
+  const [selectedAddressId, setSelectedAddressId] = useState(primaryAddress.id || '');
+  const [fullName, setFullName] = useState(primaryAddress.fullName || customer.name || '');
+  const [phone, setPhone] = useState(primaryAddress.phone || customer.phone || '');
   const [street, setStreet] = useState(primaryAddress.street || '');
   const [city, setCity] = useState(primaryAddress.city || '');
   const [deliveryPincode, setDeliveryPincode] = useState(
     pincode || primaryAddress.pincode || ''
   );
+
+  const handleSavedAddressChange = (addrId) => {
+    setSelectedAddressId(addrId);
+    const matched = customer.addresses.find((a) => a.id === addrId);
+    if (!matched) return;
+    setFullName(matched.fullName || customer.name || '');
+    setPhone(matched.phone || customer.phone || '');
+    setStreet(matched.street || '');
+    setCity(matched.city || '');
+    setDeliveryPincode(matched.pincode || '');
+  };
 
   const [paymentMethod, setPaymentMethod] = useState('Cash on Delivery');
   const [upiId, setUpiId] = useState('');
@@ -189,6 +202,18 @@ function CheckoutPage() {
         <div className="stack-md">
           <Card title="Delivery Address">
             <div className="stack-md">
+              {customer.addresses.length > 0 && (
+                <Dropdown
+                  id="checkout-saved-address"
+                  label="Select Saved Address"
+                  options={customer.addresses.map((addr) => ({
+                    label: `${addr.label}${addr.isDefault ? ' (Default)' : ''} — ${addr.street}, ${addr.city} (${addr.pincode})`,
+                    value: addr.id,
+                  }))}
+                  value={selectedAddressId}
+                  onChange={(e) => handleSavedAddressChange(e.target.value)}
+                />
+              )}
               <div className="row-between">
                 <span className="text-muted">Auto-fill from GPS</span>
                 <Button
@@ -393,6 +418,7 @@ function CheckoutPage() {
         </div>
 
         <Card
+          className="sticky-summary"
           title="Order Summary"
           subtitle={`${shopGroups.length} ${shopGroups.length === 1 ? 'shop order' : 'separate shop orders'} • ${cartTotals.itemCount} items`}
         >
@@ -408,12 +434,7 @@ function CheckoutPage() {
             {shopGroups.map((group) => (
               <div
                 key={group.shopName}
-                className="stack-sm"
-                style={{
-                  padding: '0.75rem',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: 'var(--radius-sm)',
-                }}
+                className="stack-sm section-subcard"
               >
                 <div className="row-between">
                   <strong>{group.shopName}</strong>
@@ -438,13 +459,7 @@ function CheckoutPage() {
               </div>
             ))}
 
-            <div
-              className="stack-sm"
-              style={{
-                paddingTop: '0.75rem',
-                borderTop: '1px solid var(--color-border)',
-              }}
-            >
+            <div className="stack-sm summary-total-row">
               <div className="row-between">
                 <span className="text-muted">Subtotal</span>
                 <span>₹{cartTotals.subtotal.toFixed(2)}</span>
