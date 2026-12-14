@@ -87,6 +87,7 @@ export function groupCartByShop(cartItems) {
 }
 
 const CUSTOMER_AUTH_KEY = 'freshcart-customer-auth';
+const CUSTOMER_NOTIFS_KEY = 'freshcart-customer-notifications';
 
 function loadAuthSession() {
   const fallback = { customer: mockCustomerData.defaultCustomer, isAuthenticated: false };
@@ -104,6 +105,18 @@ function loadAuthSession() {
   }
 }
 
+function loadCustomerNotifications() {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.sessionStorage?.getItem(CUSTOMER_NOTIFS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export function CustomerProvider({ children }) {
   const initialAuth = loadAuthSession();
   const [customer, setCustomer] = useState(initialAuth.customer);
@@ -111,6 +124,16 @@ export function CustomerProvider({ children }) {
   const [cartItems, setCartItems] = useState([]);
   const [orders, setOrders] = useState(() => mockCustomerData.initialOrders);
   const [ratings, setRatings] = useState(() => mockCustomerData.initialRatings);
+  const [customerNotifications, setCustomerNotifications] = useState(loadCustomerNotifications);
+
+  const persistNotifications = (nextNotifications) => {
+    setCustomerNotifications(nextNotifications);
+    try {
+      window.sessionStorage?.setItem(CUSTOMER_NOTIFS_KEY, JSON.stringify(nextNotifications));
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const persistAuth = (nextCustomer, nextAuth) => {
     setCustomer(nextCustomer);
@@ -149,7 +172,8 @@ export function CustomerProvider({ children }) {
   };
 
   const updateProfile = (updates) => {
-    setCustomer((prev) => ({ ...prev, ...updates }));
+    const nextCustomer = { ...customer, ...updates };
+    persistAuth(nextCustomer, isAuthenticated);
   };
 
   const addAddress = (newAddress) => {
@@ -424,6 +448,46 @@ export function CustomerProvider({ children }) {
   const getProductRatings = (productId) =>
     ratings.filter((r) => r.productId === productId);
 
+  const hasRequestedStockNotify = (productId) =>
+    customerNotifications.some(
+      (n) => n.type === 'out_of_stock' && n.productId === productId
+    );
+
+  const requestOutOfStockNotify = (product) => {
+    if (!product) return null;
+    const existing = customerNotifications.find(
+      (n) => n.type === 'out_of_stock' && n.productId === product.id
+    );
+    if (existing) {
+      return existing;
+    }
+
+    const entry = {
+      id: `oos-${product.id}-${Date.now()}`,
+      type: 'out_of_stock',
+      productId: product.id,
+      productName: product.name,
+      shopName: product.shopName || 'Partner Store',
+      title: `Out of Stock Alert — ${product.name}`,
+      message: `${product.name} (${product.shopName || 'Partner Store'}) is currently out of stock. You will be notified as soon as it is back in stock.`,
+      createdAt: new Date().toISOString().slice(0, 10),
+      read: false,
+    };
+
+    persistNotifications([entry, ...customerNotifications]);
+    return entry;
+  };
+
+  const markCustomerNotificationRead = (notifId) => {
+    persistNotifications(
+      customerNotifications.map((n) => (n.id === notifId ? { ...n, read: true } : n))
+    );
+  };
+
+  const dismissCustomerNotification = (notifId) => {
+    persistNotifications(customerNotifications.filter((n) => n.id !== notifId));
+  };
+
   return (
     <CustomerContext.Provider
       value={{
@@ -456,6 +520,11 @@ export function CustomerProvider({ children }) {
         canRateProduct,
         submitProductRating,
         getProductRatings,
+        customerNotifications,
+        hasRequestedStockNotify,
+        requestOutOfStockNotify,
+        markCustomerNotificationRead,
+        dismissCustomerNotification,
       }}
     >
       {children}

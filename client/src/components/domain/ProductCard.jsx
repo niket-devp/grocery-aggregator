@@ -9,6 +9,8 @@ function ProductCard({
   onAdd,
   onIncrement,
   onDecrement,
+  onNotify,
+  isNotified = false,
   detailPath,
 }) {
   const {
@@ -69,7 +71,16 @@ function ProductCard({
           {mrp && mrp > price && <span className="product-card-mrp">₹{mrp}</span>}
         </div>
 
-        {quantity > 0 ? (
+        {isOutOfStock ? (
+          <Button
+            size="sm"
+            variant={isNotified ? 'secondary' : 'outline'}
+            disabled={isNotified}
+            onClick={() => onNotify && onNotify(product)}
+          >
+            {isNotified ? 'Notified' : 'Notify Me'}
+          </Button>
+        ) : quantity > 0 ? (
           <div className="product-card-stepper" aria-label={`Quantity controls for ${name}`}>
             <button
               type="button"
@@ -91,10 +102,9 @@ function ProductCard({
           <Button
             size="sm"
             variant="outline"
-            disabled={isOutOfStock}
             onClick={() => onAdd && onAdd(product)}
           >
-            {isOutOfStock ? 'Unavailable' : 'Add'}
+            Add
           </Button>
         )}
       </div>

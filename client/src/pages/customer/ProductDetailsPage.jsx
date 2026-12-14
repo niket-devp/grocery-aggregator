@@ -21,6 +21,8 @@ function ProductDetailsPage() {
     canRateProduct,
     submitProductRating,
     getProductRatings,
+    requestOutOfStockNotify,
+    hasRequestedStockNotify,
   } = useCustomer();
 
   const product = ALL_MOCK_PRODUCTS.find((item) => item.id === productId);
@@ -44,6 +46,7 @@ function ProductDetailsPage() {
 
   const quantity = getCartQuantity(product.id);
   const isOutOfStock = product.stock <= 0;
+  const isNotified = hasRequestedStockNotify(product.id);
   const stockStatus = isOutOfStock ? 'out_of_stock' : product.stock <= 5 ? 'low_stock' : 'in_stock';
   const stockLabel = isOutOfStock ? 'Out of stock' : product.stock <= 5 ? `Only ${product.stock} left` : 'In stock';
   const eligibleToRate = canRateProduct(product.id);
@@ -111,7 +114,30 @@ function ProductDetailsPage() {
               )}
             </div>
 
-            {quantity > 0 ? (
+            {isOutOfStock ? (
+              <div className="row-wrap">
+                <Button
+                  variant={isNotified ? 'secondary' : 'outline'}
+                  disabled={isNotified}
+                  onClick={() => {
+                    requestOutOfStockNotify(product);
+                    setFeedback({
+                      variant: 'info',
+                      text: `Out-of-stock alert for ${product.name} added to your Notification Center.`,
+                    });
+                  }}
+                >
+                  {isNotified ? 'Notified' : 'Notify Me'}
+                </Button>
+                {isNotified && (
+                  <Link to="/notifications">
+                    <Button variant="ghost" size="sm">
+                      View in Notification Center
+                    </Button>
+                  </Link>
+                )}
+              </div>
+            ) : quantity > 0 ? (
               <div className="row-wrap">
                 <Button variant="secondary" onClick={() => decrementQuantity(product.id)}>
                   −
@@ -129,8 +155,8 @@ function ProductDetailsPage() {
                 </Link>
               </div>
             ) : (
-              <Button disabled={isOutOfStock} onClick={() => addToCart(product)}>
-                {isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
+              <Button onClick={() => addToCart(product)}>
+                Add to Cart
               </Button>
             )}
           </div>

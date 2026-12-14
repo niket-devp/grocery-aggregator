@@ -8,6 +8,7 @@ export function usePincodeProducts({
   pincode,
   q = '',
   category = '',
+  unit = '',
   sort = 'lowest_price',
   page = 1,
 }) {
@@ -36,7 +37,7 @@ export function usePincodeProducts({
     }
 
     const controller = new AbortController();
-    const queryUrl = buildProductsQueryUrl({ pincode, q, category, sort, page });
+    const queryUrl = buildProductsQueryUrl({ pincode, q, category, unit, sort, page });
 
     setState((prev) => ({
       ...prev,
@@ -45,7 +46,7 @@ export function usePincodeProducts({
       queryUrl,
     }));
 
-    fetchProductsByPincode({ pincode, q, category, sort, page }, controller.signal)
+    fetchProductsByPincode({ pincode, q, category, unit, sort, page }, controller.signal)
       .then((result) => {
         setState({
           products: result.products,
@@ -71,7 +72,7 @@ export function usePincodeProducts({
       });
 
     return () => controller.abort();
-  }, [pincode, q, category, sort, page]);
+  }, [pincode, q, category, unit, sort, page]);
 
   return state;
 }

@@ -10,6 +10,7 @@ import Notification from '../../components/common/Notification';
 import StatusBadge from '../../components/common/StatusBadge';
 import { useCustomer } from '../../context/CustomerContext';
 import { usePincode } from '../../context/PincodeContext';
+import { detectCurrentLocation } from '../../utils/geolocation';
 
 const PAYMENT_OPTIONS = [
   { label: 'Cash on Delivery (COD)', value: 'Cash on Delivery' },
@@ -61,6 +62,29 @@ function CheckoutPage() {
   const [ifscCode, setIfscCode] = useState('');
 
   const [errors, setErrors] = useState({});
+  const [detectingLoc, setDetectingLoc] = useState(false);
+  const [locNotice, setLocNotice] = useState('');
+
+  const handleUseCurrentLocation = async () => {
+    setLocNotice('');
+    setDetectingLoc(true);
+    try {
+      const detected = await detectCurrentLocation();
+      if (detected.city) setCity(detected.city);
+      if (detected.pincode) setDeliveryPincode(detected.pincode);
+      if (!street.trim() && detected.suburb) setStreet(detected.suburb);
+      const areaLabel = [detected.city, detected.state, detected.country]
+        .filter(Boolean)
+        .join(', ');
+      setLocNotice(
+        `Detected ${detected.pincode || 'location'}${areaLabel ? ` (${areaLabel})` : ''}.`
+      );
+    } catch (err) {
+      setErrors((prev) => ({ ...prev, location: err.message }));
+    } finally {
+      setDetectingLoc(false);
+    }
+  };
 
   if (cartItems.length === 0) {
     return (
@@ -165,6 +189,28 @@ function CheckoutPage() {
         <div className="stack-md">
           <Card title="Delivery Address">
             <div className="stack-md">
+              <div className="row-between">
+                <span className="text-muted">Auto-fill from GPS</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={detectingLoc}
+                  onClick={handleUseCurrentLocation}
+                >
+                  {detectingLoc ? 'Detecting...' : 'Use Current Location'}
+                </Button>
+              </div>
+              {locNotice && (
+                <Notification
+                  variant="info"
+                  message={locNotice}
+                  onDismiss={() => setLocNotice('')}
+                />
+              )}
+              {errors.location && (
+                <Notification variant="warning" message={errors.location} />
+              )}
               <Input
                 id="checkout-name"
                 label="Full Name"

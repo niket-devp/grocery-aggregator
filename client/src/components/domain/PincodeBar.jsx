@@ -2,13 +2,15 @@ import { useState } from 'react';
 import Button from '../common/Button';
 import StatusBadge from '../common/StatusBadge';
 import { usePincode } from '../../context/PincodeContext';
+import { detectCurrentLocation } from '../../utils/geolocation';
 import './PincodeBar.css';
 
 function PincodeBar() {
-  const { pincode, setPincode, clearPincode } = usePincode();
+  const { pincode, locationDetails, setPincode, clearPincode } = usePincode();
   const [draft, setDraft] = useState(pincode);
   const [error, setError] = useState('');
   const [isEditing, setIsEditing] = useState(!pincode);
+  const [detecting, setDetecting] = useState(false);
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -18,7 +20,7 @@ function PincodeBar() {
       return;
     }
     setError('');
-    setPincode(cleaned);
+    setPincode(cleaned, null);
     setIsEditing(false);
   };
 
@@ -29,6 +31,29 @@ function PincodeBar() {
     setIsEditing(true);
   };
 
+  const handleDetectLocation = async () => {
+    setError('');
+    setDetecting(true);
+    try {
+      const detected = await detectCurrentLocation();
+      if (!/^\d{6}$/.test(detected.pincode)) {
+        setError('Could not detect a 6-digit pincode for your GPS position.');
+        return;
+      }
+      setDraft(detected.pincode);
+      setPincode(detected.pincode, detected);
+      setIsEditing(false);
+    } catch (err) {
+      setError(err.message || 'Unable to detect location.');
+    } finally {
+      setDetecting(false);
+    }
+  };
+
+  const locationSummary = [locationDetails?.city, locationDetails?.state, locationDetails?.country]
+    .filter(Boolean)
+    .join(', ');
+
   return (
     <div className="pincode-bar">
       <div className="container pincode-bar-inner">
@@ -38,12 +63,13 @@ function PincodeBar() {
             <>
               <span>
                 Delivering to pincode <strong>{pincode}</strong>
+                {locationSummary ? ` • ${locationSummary}` : ''}
               </span>
               <StatusBadge status="active">Nearby Lowest Price</StatusBadge>
             </>
           ) : (
             <span className="text-muted">
-              Enter your 6-digit pincode to view nearby products at lowest prices
+              Enter your 6-digit pincode or detect current location to view nearby products
             </span>
           )}
         </div>
@@ -85,6 +111,15 @@ function PincodeBar() {
             />
             <Button type="submit" size="sm">
               Check Pincode
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={detecting}
+              onClick={handleDetectLocation}
+            >
+              {detecting ? 'Detecting...' : 'Use Current Location'}
             </Button>
             {error && (
               <span className="pincode-bar-error" role="alert">

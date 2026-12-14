@@ -1,4 +1,5 @@
 import { PREVIEW_PRODUCTS_BY_PINCODE } from '../data/mockData';
+import { parseUnitValue } from '../constants/units';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
@@ -6,6 +7,7 @@ export function buildProductsQueryUrl({
   pincode,
   q = '',
   category = '',
+  unit = '',
   sort = 'lowest_price',
   page = 1,
 }) {
@@ -14,12 +16,16 @@ export function buildProductsQueryUrl({
   params.set('sort', sort);
   if (q.trim()) params.set('q', q.trim());
   if (category) params.set('category', category);
+  if (unit) params.set('unit', unit);
   if (page > 1) params.set('page', String(page));
 
   return `${API_BASE_URL}/api/customer/products?${params.toString()}`;
 }
 
-function applyOfflinePreviewFilters(products, { q = '', category = '', sort = 'lowest_price' }) {
+function applyOfflinePreviewFilters(
+  products,
+  { q = '', category = '', unit = '', sort = 'lowest_price' }
+) {
   const query = q.trim().toLowerCase();
   const filtered = products.filter((item) => {
     const matchesQuery =
@@ -27,7 +33,11 @@ function applyOfflinePreviewFilters(products, { q = '', category = '', sort = 'l
       item.name.toLowerCase().includes(query) ||
       item.shopName.toLowerCase().includes(query);
     const matchesCategory = !category || item.category === category;
-    return matchesQuery && matchesCategory;
+    const matchesUnit =
+      !unit ||
+      item.unit === unit ||
+      parseUnitValue(item.unit).unit.toLowerCase() === unit.toLowerCase();
+    return matchesQuery && matchesCategory && matchesUnit;
   });
 
   if (sort === 'lowest_price') {
