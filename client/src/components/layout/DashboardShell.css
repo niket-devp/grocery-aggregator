@@ -11,19 +11,42 @@
   flex-direction: column;
 }
 
+.portal-topbar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.portal-topbar-accent {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background-color: var(--portal-accent, var(--color-primary));
+}
+
 .portal-menu-btn {
   display: none;
-  background: transparent;
-  border: 1px solid var(--color-border);
+  align-items: center;
+  gap: 0.4rem;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
-  padding: 0.4rem 0.7rem;
+  padding: 0.4rem 0.75rem;
   cursor: pointer;
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
 }
 
 .portal-content {
   padding: var(--space-6);
   flex: 1;
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
 }
 
 @media (max-width: 900px) {

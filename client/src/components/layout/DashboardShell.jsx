@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import ThemeToggle from '../common/ThemeToggle';
+import { MenuIcon } from '../common/Icons';
 import './DashboardShell.css';
 
 const PORTAL_FOOTER_LINKS = [
@@ -49,9 +50,13 @@ function DashboardShell({
                 aria-label="Toggle navigation menu"
                 aria-expanded={menuOpen}
               >
-                Menu
+                <MenuIcon size={16} />
+                <span>Menu</span>
               </button>
-              <span className="text-muted">{portalName}</span>
+              <div className="portal-topbar-title">
+                <span className="portal-topbar-accent" aria-hidden="true" />
+                <span>{portalName}</span>
+              </div>
             </>
           }
           rightSlot={

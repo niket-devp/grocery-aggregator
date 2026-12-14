@@ -49,7 +49,7 @@ function DeliveryLoginPage() {
   return (
     <div className="auth-wrapper">
       <Card
-        className="auth-card"
+        className="auth-card auth-card-delivery"
         title="Delivery Partner Sign In"
         subtitle="Sign in with the Delivery Partner username and password sent to your Notifications after Admin approval."
       >

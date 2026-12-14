@@ -3,17 +3,20 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding: 0.6rem 1.1rem;
+  padding: 0.56rem 1.05rem;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   font-size: var(--font-size-sm);
   font-weight: 600;
+  line-height: 1.25;
   cursor: pointer;
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .btn:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
@@ -34,6 +37,7 @@
 
 .btn-secondary:hover:not(:disabled) {
   background-color: var(--color-surface-muted);
+  border-color: var(--color-text-muted);
 }
 
 .btn-outline {

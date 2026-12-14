@@ -5,6 +5,7 @@ import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import StatusBadge from '../../components/common/StatusBadge';
 import EmptyState from '../../components/common/EmptyState';
+import { CheckCircleIcon, ClipboardListIcon, PercentIcon, TruckIcon } from '../../components/common/Icons';
 import { useDelivery } from '../../context/DeliveryContext';
 import './DeliveryPanel.css';
 
@@ -56,21 +57,25 @@ function DeliveryDashboardPage() {
           label="Assigned Orders"
           value={`${assignedOrders.length}`}
           hint={`${readyPickupCount} ready for pickup`}
+          icon={<ClipboardListIcon size={16} />}
         />
         <StatCard
           label="In Transit"
           value={`${inTransitCount}`}
           hint="Picked up / out for delivery"
+          icon={<TruckIcon size={16} />}
         />
         <StatCard
           label="Completed Deliveries"
           value={`${earningsSummary.completedCount}`}
           hint={`Avg ₹${earningsSummary.avgPerDelivery} / delivery`}
+          icon={<CheckCircleIcon size={16} />}
         />
         <StatCard
           label="Total Earnings"
           value={`₹${earningsSummary.totalEarnings.toFixed(2)}`}
           hint="Simulated payouts + tips"
+          icon={<PercentIcon size={16} />}
         />
       </div>
 

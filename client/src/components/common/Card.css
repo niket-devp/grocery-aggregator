@@ -4,11 +4,13 @@
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   padding: var(--space-5);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .card-title {
   font-size: var(--font-size-lg);
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.015em;
   margin-bottom: var(--space-1);
 }
 

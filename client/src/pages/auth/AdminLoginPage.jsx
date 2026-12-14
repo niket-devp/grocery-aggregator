@@ -39,7 +39,7 @@ function AdminLoginPage() {
   return (
     <div className="auth-wrapper">
       <Card
-        className="auth-card"
+        className="auth-card auth-card-admin"
         title="Admin Sign In"
         subtitle="Sign in to manage shopkeepers, catalog, inventory, orders, margins, and reports."
       >

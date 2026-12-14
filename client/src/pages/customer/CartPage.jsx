@@ -5,6 +5,7 @@ import Button from '../../components/common/Button';
 import EmptyState from '../../components/common/EmptyState';
 import StatusBadge from '../../components/common/StatusBadge';
 import Notification from '../../components/common/Notification';
+import { ProductArtwork } from '../../components/domain/ProductArtwork';
 import { useCustomer } from '../../context/CustomerContext';
 
 function CartPage() {
@@ -76,16 +77,12 @@ function CartPage() {
                   {group.items.map((item) => (
                     <div
                       key={item.id}
-                      className="row-between"
-                      style={{
-                        paddingBottom: '0.75rem',
-                        borderBottom: '1px solid var(--color-border)',
-                      }}
+                      className="row-between list-row-divider"
                     >
                       <div className="row-wrap">
-                        <span aria-hidden="true" style={{ fontSize: '1.75rem' }}>
-                          {item.emoji || '🛒'}
-                        </span>
+                        <div className="inline-thumb">
+                          <ProductArtwork product={item} size={34} />
+                        </div>
                         <div>
                           <Link to={`/products/${item.id}`}>
                             <strong>{item.name}</strong>
@@ -132,7 +129,11 @@ function CartPage() {
           </div>
         )}
 
-        <Card title="Order Summary" subtitle="Item total, MRP discount, and delivery calculation.">
+        <Card
+          className="sticky-summary"
+          title="Order Summary"
+          subtitle="Item total, MRP discount, and delivery calculation."
+        >
           <div className="stack-sm">
             <div className="row-between">
               <span className="text-muted">MRP Total</span>
@@ -154,13 +155,7 @@ function CartPage() {
                 {cartTotals.deliveryFee === 0 ? 'Free' : `₹${cartTotals.deliveryFee.toFixed(2)}`}
               </span>
             </div>
-            <div
-              className="row-between"
-              style={{
-                paddingTop: '0.5rem',
-                borderTop: '1px solid var(--color-border)',
-              }}
-            >
+            <div className="row-between summary-total-row">
               <strong>Total</strong>
               <strong>₹{cartTotals.total.toFixed(2)}</strong>
             </div>

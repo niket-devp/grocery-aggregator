@@ -11,11 +11,12 @@
   width: 100%;
   border-collapse: collapse;
   font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .datatable th,
 .datatable td {
-  padding: 0.8rem var(--space-4);
+  padding: 0.85rem var(--space-4);
   text-align: left;
   border-bottom: 1px solid var(--color-border);
   vertical-align: middle;
@@ -23,12 +24,16 @@
 
 .datatable th {
   background-color: var(--color-surface-muted);
-  font-size: var(--font-size-xs);
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   color: var(--color-text-muted);
   white-space: nowrap;
+}
+
+.datatable tbody tr {
+  transition: background-color var(--transition-fast);
 }
 
 .datatable tbody tr:last-child td {
@@ -46,7 +51,7 @@
 .datatable-sort-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   border: none;
   background: transparent;
   padding: 0;
@@ -55,6 +60,11 @@
   letter-spacing: inherit;
   color: inherit;
   cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.datatable-sort-btn:hover {
+  color: var(--color-text);
 }
 
 .datatable-align-right {
@@ -63,4 +73,11 @@
 
 .datatable-align-center {
   text-align: center !important;
+}
+
+@media (max-width: 640px) {
+  .datatable th,
+  .datatable td {
+    padding: 0.65rem var(--space-3);
+  }
 }

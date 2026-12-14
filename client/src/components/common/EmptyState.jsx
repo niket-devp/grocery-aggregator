@@ -1,4 +1,22 @@
+import {
+  BellIcon,
+  CheckCircleIcon,
+  MapPinIcon,
+  PackageIcon,
+  ShoppingBagIcon,
+  TruckIcon,
+} from './Icons';
 import './EmptyState.css';
+
+function renderEmptyIcon(icon) {
+  if (icon === '📦') return <PackageIcon size={26} />;
+  if (icon === '🛒') return <ShoppingBagIcon size={26} />;
+  if (icon === '🛵') return <TruckIcon size={26} />;
+  if (icon === '📍') return <MapPinIcon size={26} />;
+  if (icon === '✅') return <CheckCircleIcon size={26} />;
+  if (icon === '🔔') return <BellIcon size={26} />;
+  return icon;
+}
 
 function EmptyState({
   icon = '📦',
@@ -11,7 +29,7 @@ function EmptyState({
     <div className={`empty-state ${className}`.trim()}>
       {icon && (
         <div className="empty-state-icon" aria-hidden="true">
-          {icon}
+          {renderEmptyIcon(icon)}
         </div>
       )}
       <h3 className="empty-state-title">{title}</h3>

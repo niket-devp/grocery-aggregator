@@ -48,7 +48,7 @@ function ShopkeeperLoginPage() {
   return (
     <div className="auth-wrapper">
       <Card
-        className="auth-card"
+        className="auth-card auth-card-shopkeeper"
         title="Shopkeeper Sign In"
         subtitle="Sign in with the Shopkeeper username and password sent to your Notifications after Admin approval."
       >

@@ -4,6 +4,7 @@ import Card from '../../components/common/Card';
 import BarChart from '../../components/common/BarChart';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
+import { ChartIcon, CheckCircleIcon, PercentIcon, TruckIcon } from '../../components/common/Icons';
 import { useDelivery } from '../../context/DeliveryContext';
 
 const EARNINGS_COLUMNS = [
@@ -45,21 +46,25 @@ function CompletedEarningsPage() {
           label="Total Earnings"
           value={`₹${earningsSummary.totalEarnings.toFixed(2)}`}
           hint={`${earningsSummary.completedCount} completed deliveries`}
+          icon={<ChartIcon size={16} />}
         />
         <StatCard
           label="Base Delivery Fees"
           value={`₹${earningsSummary.baseTotal.toFixed(2)}`}
           hint="Standard drop-off payouts"
+          icon={<TruckIcon size={16} />}
         />
         <StatCard
           label="Distance Incentives"
           value={`₹${earningsSummary.bonusTotal.toFixed(2)}`}
           hint="Route distance bonus"
+          icon={<PercentIcon size={16} />}
         />
         <StatCard
           label="Customer Tips"
           value={`₹${earningsSummary.tipTotal.toFixed(2)}`}
           hint={`Avg ₹${earningsSummary.avgPerDelivery} / order`}
+          icon={<CheckCircleIcon size={16} />}
         />
       </div>
 

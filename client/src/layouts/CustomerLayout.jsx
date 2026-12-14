@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom';
 import { ROLES, ROLE_LINKS } from '../constants/roles';
 import Button from '../components/common/Button';
 import ThemeToggle from '../components/common/ThemeToggle';
+import { BellIcon, BrandLogoIcon, ShoppingBagIcon, UserIcon } from '../components/common/Icons';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 import PincodeBar from '../components/domain/PincodeBar';
@@ -46,6 +47,7 @@ function CustomerLayoutContent() {
         contained
         leftSlot={
           <Link to="/" className="customer-brand">
+            <BrandLogoIcon size={26} />
             <span>FreshCart</span>
             <span className="customer-brand-tag">10-min Delivery</span>
           </Link>
@@ -71,13 +73,15 @@ function CustomerLayoutContent() {
             <ThemeToggle />
             <Link to="/cart">
               <Button variant="outline" size="sm">
-                Cart ({cartTotals.itemCount})
+                <ShoppingBagIcon size={15} />
+                <span>Cart ({cartTotals.itemCount})</span>
               </Button>
             </Link>
             {(isAuthenticated || unreadCount > 0) && (
               <Link to="/notifications">
-                <Button variant="outline" size="sm">
-                  Alerts ({unreadCount})
+                <Button variant="secondary" size="sm">
+                  <BellIcon size={15} />
+                  <span>Alerts ({unreadCount})</span>
                 </Button>
               </Link>
             )}
@@ -85,7 +89,8 @@ function CustomerLayoutContent() {
               <>
                 <Link to="/profile">
                   <Button variant="secondary" size="sm">
-                    {customer.name.split(' ')[0]}
+                    <UserIcon size={15} />
+                    <span>{customer.name.split(' ')[0]}</span>
                   </Button>
                 </Link>
                 <Button variant="ghost" size="sm" onClick={logoutCustomer}>

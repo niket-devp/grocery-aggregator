@@ -126,10 +126,7 @@ function OrderDispatchPage() {
                   <span>₹{item.price * item.qty}</span>
                 </div>
               ))}
-              <div
-                className="row-between"
-                style={{ paddingTop: '0.5rem', borderTop: '1px solid var(--color-border)' }}
-              >
+              <div className="row-between summary-total-row">
                 <strong>Order Total</strong>
                 <strong>₹{detailOrder.total}</strong>
               </div>

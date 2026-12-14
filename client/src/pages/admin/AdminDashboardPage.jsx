@@ -6,6 +6,7 @@ import Notification from '../../components/common/Notification';
 import BarChart from '../../components/common/BarChart';
 import Button from '../../components/common/Button';
 import EmptyState from '../../components/common/EmptyState';
+import { BellIcon, ChartIcon, PackageIcon, StoreIcon } from '../../components/common/Icons';
 import { useAdmin } from '../../context/AdminContext';
 import { useShopAccess } from '../../context/ShopAccessContext';
 
@@ -72,17 +73,25 @@ function AdminDashboardPage() {
           label="Active Shopkeepers"
           value={`${activeShops}`}
           hint={`${shopRequests.length} total registered`}
+          icon={<StoreIcon size={16} />}
         />
-        <StatCard label="Master Products" value={`${products.length}`} hint="Common grocery catalog" />
+        <StatCard
+          label="Master Products"
+          value={`${products.length}`}
+          hint="Common grocery catalog"
+          icon={<PackageIcon size={16} />}
+        />
         <StatCard
           label="Low-Stock Alerts"
           value={`${lowStockAlerts.length}`}
           hint="Shop inventory below threshold"
+          icon={<BellIcon size={16} />}
         />
         <StatCard
           label="Gross Sales"
           value={`₹${totalSales.toLocaleString('en-IN')}`}
           hint={`${pendingDispatch} orders need attention`}
+          icon={<ChartIcon size={16} />}
         />
       </div>
 

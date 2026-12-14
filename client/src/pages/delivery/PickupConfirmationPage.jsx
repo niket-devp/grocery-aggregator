@@ -137,7 +137,7 @@ function PickupConfirmationPage() {
               <StatusBadge status={activeOrder.status} />
             </div>
 
-            <div className="stack-sm">
+            <div className="stack-sm section-subcard">
               <strong>Items to Verify</strong>
               {activeOrder.items.map((item) => (
                 <div key={item.name} className="row-between">

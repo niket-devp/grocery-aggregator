@@ -1,5 +1,6 @@
 import { Link, NavLink } from 'react-router-dom';
 import StatusBadge from '../common/StatusBadge';
+import { getNavIconForRoute } from '../common/Icons';
 import './Sidebar.css';
 
 function Sidebar({
@@ -20,7 +21,10 @@ function Sidebar({
 
       <aside className={`app-sidebar ${isOpen ? 'open' : ''}`}>
         <div className="app-sidebar-brand">
-          <span className="app-sidebar-title">{title}</span>
+          <div className="app-sidebar-brand-left">
+            <span className="app-sidebar-dot" aria-hidden="true" />
+            <span className="app-sidebar-title">{title}</span>
+          </div>
           {roleLabel && <StatusBadge variant={badgeVariant}>{roleLabel}</StatusBadge>}
         </div>
 
@@ -35,7 +39,10 @@ function Sidebar({
               }
               onClick={onClose}
             >
-              {item.label}
+              <span className="app-sidebar-icon" aria-hidden="true">
+                {getNavIconForRoute(item.to)}
+              </span>
+              <span>{item.label}</span>
             </NavLink>
           ))}
         </nav>
@@ -44,7 +51,10 @@ function Sidebar({
           <div className="app-sidebar-footer">
             {footerLinks.map((item) => (
               <Link key={item.to} to={item.to} className="app-sidebar-link" onClick={onClose}>
-                {item.label}
+                <span className="app-sidebar-icon" aria-hidden="true">
+                  {getNavIconForRoute(item.to)}
+                </span>
+                <span>{item.label}</span>
               </Link>
             ))}
           </div>

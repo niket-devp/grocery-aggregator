@@ -5,6 +5,7 @@ import Card from '../../components/common/Card';
 import BarChart from '../../components/common/BarChart';
 import Notification from '../../components/common/Notification';
 import Button from '../../components/common/Button';
+import { ChartIcon, ClipboardListIcon, LayersIcon, PackageIcon } from '../../components/common/Icons';
 import { useShopkeeper } from '../../context/ShopkeeperContext';
 import { useShopkeeperAccess } from '../../context/ShopAccessContext';
 
@@ -46,10 +47,30 @@ function ShopkeeperDashboardPage() {
       />
 
       <div className="grid grid-4">
-        <StatCard label="Incoming Orders" value={`${incomingCount}`} hint="Awaiting accept / reject" />
-        <StatCard label="Orders to Pack" value={`${toPackCount}`} hint="Accepted orders" />
-        <StatCard label="Active Products" value={`${myProducts.length}`} hint={`${lowStockItems.length} low-stock`} />
-        <StatCard label="Recent Revenue" value={`₹${totalRevenue.toLocaleString('en-IN')}`} hint="Last 3 days" />
+        <StatCard
+          label="Incoming Orders"
+          value={`${incomingCount}`}
+          hint="Awaiting accept / reject"
+          icon={<ClipboardListIcon size={16} />}
+        />
+        <StatCard
+          label="Orders to Pack"
+          value={`${toPackCount}`}
+          hint="Accepted orders"
+          icon={<LayersIcon size={16} />}
+        />
+        <StatCard
+          label="Active Products"
+          value={`${myProducts.length}`}
+          hint={`${lowStockItems.length} low-stock`}
+          icon={<PackageIcon size={16} />}
+        />
+        <StatCard
+          label="Recent Revenue"
+          value={`₹${totalRevenue.toLocaleString('en-IN')}`}
+          hint="Last 3 days"
+          icon={<ChartIcon size={16} />}
+        />
       </div>
 
       <div className="grid grid-2">

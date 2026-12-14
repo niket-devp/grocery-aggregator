@@ -1,6 +1,9 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Button from '../common/Button';
 import StatusBadge from '../common/StatusBadge';
+import { BellIcon, StarIcon } from '../common/Icons';
+import { ProductArtwork } from './ProductArtwork';
 import './ProductCard.css';
 
 function ProductCard({
@@ -26,6 +29,12 @@ function ProductCard({
     emoji = '🛒',
   } = product;
 
+  const [imageError, setImageError] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [imageUrl]);
+
   const isOutOfStock = stock <= 0;
   const stockStatus = isOutOfStock ? 'out_of_stock' : stock <= 5 ? 'low_stock' : 'in_stock';
   const stockLabel = isOutOfStock ? 'Out of stock' : stock <= 5 ? `Only ${stock} left` : 'In stock';
@@ -35,10 +44,12 @@ function ProductCard({
       {discountPercent > 0 && (
         <span className="product-card-discount">{discountPercent}% OFF</span>
       )}
-      {imageUrl ? (
-        <img src={imageUrl} alt={name} />
-      ) : (
+      {imageUrl && !imageError ? (
+        <img src={imageUrl} alt={name} onError={() => setImageError(true)} />
+      ) : imageError ? (
         <span aria-hidden="true">{emoji}</span>
+      ) : (
+        <ProductArtwork product={product} />
       )}
     </div>
   );
@@ -52,23 +63,23 @@ function ProductCard({
         <StatusBadge status={stockStatus}>{stockLabel}</StatusBadge>
       </div>
 
-      <div>
+      <div className="stack-sm" style={{ gap: '0.2rem' }}>
         <h3 className="product-card-title">
           {detailPath ? <Link to={detailPath}>{name}</Link> : name}
         </h3>
         {shopName && <p className="product-card-shop">{shopName}</p>}
+        {typeof rating === 'number' && (
+          <div className="product-card-rating">
+            <StarIcon size={12} />
+            <span>{rating.toFixed(1)}</span>
+          </div>
+        )}
       </div>
 
-      {typeof rating === 'number' && (
-        <span className="product-card-rating" aria-label={`Rated ${rating} out of 5`}>
-          ★ {rating.toFixed(1)}
-        </span>
-      )}
-
       <div className="product-card-footer">
-        <div className="product-card-pricing">
+        <div className="product-card-pricing tabular-nums">
           <span className="product-card-price">₹{price}</span>
-          {mrp && mrp > price && <span className="product-card-mrp">₹{mrp}</span>}
+          {mrp > price && <span className="product-card-mrp">₹{mrp}</span>}
         </div>
 
         {isOutOfStock ? (
@@ -78,7 +89,8 @@ function ProductCard({
             disabled={isNotified}
             onClick={() => onNotify && onNotify(product)}
           >
-            {isNotified ? 'Notified' : 'Notify Me'}
+            <BellIcon size={13} />
+            <span>{isNotified ? 'Notified' : 'Notify Me'}</span>
           </Button>
         ) : quantity > 0 ? (
           <div className="product-card-stepper" aria-label={`Quantity controls for ${name}`}>
@@ -89,7 +101,7 @@ function ProductCard({
             >
               −
             </button>
-            <span>{quantity}</span>
+            <span className="tabular-nums">{quantity}</span>
             <button
               type="button"
               onClick={() => onIncrement && onIncrement(product)}
@@ -99,11 +111,7 @@ function ProductCard({
             </button>
           </div>
         ) : (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => onAdd && onAdd(product)}
-          >
+          <Button size="sm" variant="outline" onClick={() => onAdd && onAdd(product)}>
             Add
           </Button>
         )}

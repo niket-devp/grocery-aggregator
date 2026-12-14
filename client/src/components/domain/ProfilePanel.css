@@ -8,19 +8,20 @@
 }
 
 .profile-avatar {
-  width: 72px;
-  height: 72px;
+  width: 76px;
+  height: 76px;
   border-radius: 50%;
-  border: 2px solid var(--color-border);
+  border: 2px solid var(--color-primary-border);
   background-color: var(--color-primary-light);
   color: var(--color-primary);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1.5rem;
-  font-weight: 700;
+  font-weight: 800;
   overflow: hidden;
   flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
 }
 
 .profile-avatar img {
@@ -60,9 +61,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background-color: var(--color-surface-muted);
 }
 
@@ -80,10 +81,10 @@
   width: 44px;
   height: 24px;
   border-radius: 999px;
-  background-color: var(--color-border);
-  border: 1px solid var(--color-border);
+  background-color: var(--color-border-strong);
+  border: 1px solid var(--color-border-strong);
   cursor: pointer;
-  transition: background-color var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .profile-switch-input::after {
@@ -95,6 +96,7 @@
   height: 18px;
   border-radius: 50%;
   background-color: var(--color-white);
+  box-shadow: var(--shadow-xs);
   transition: transform var(--transition-fast);
 }
 
@@ -119,6 +121,9 @@
   color: var(--color-primary);
   font-weight: 600;
   font-size: var(--font-size-sm);
+}
+
+.profile-contact-link:hover {
   text-decoration: underline;
 }
 

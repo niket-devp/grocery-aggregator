@@ -3,46 +3,47 @@
 
   /* Brand & Accent Colors (Quick-Commerce Fresh Palette) */
   --color-primary: #0c831f;
-  --color-primary-hover: #096918;
-  --color-primary-light: #e8f5e9;
+  --color-primary-hover: #096b18;
+  --color-primary-light: #ecfdf5;
+  --color-primary-border: #bbf7d0;
   --color-accent: #f8cb46;
-  --color-accent-dark: #b45309;
+  --color-accent-dark: #92400e;
 
   /* Role Accent Colors */
   --color-admin: #2563eb;
-  --color-admin-bg: #dbeafe;
+  --color-admin-bg: #eff6ff;
   --color-shopkeeper: #7c3aed;
-  --color-shopkeeper-bg: #ede9fe;
+  --color-shopkeeper-bg: #f5f3ff;
   --color-delivery: #ea580c;
-  --color-delivery-bg: #ffedd5;
+  --color-delivery-bg: #fff7ed;
 
   /* Neutral Colors (Light Theme) */
-  --color-bg: #f1f5f9;
+  --color-bg: #f8fafc;
   --color-surface: #ffffff;
-  --color-surface-muted: #f8fafc;
-  --color-table-hover: #f1f5f9;
-  --color-border: #cbd5e1;
-  --color-border-strong: #94a3b8;
+  --color-surface-muted: #f1f5f9;
+  --color-table-hover: #f8fafc;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
   --color-text: #0f172a;
   --color-text-muted: #475569;
   --color-white: #ffffff;
 
   /* Semantic Status Colors */
   --color-success: #15803d;
-  --color-success-bg: #dcfce7;
+  --color-success-bg: #ecfdf5;
   --color-success-border: #86efac;
   --color-warning: #b45309;
-  --color-warning-bg: #fef3c7;
-  --color-warning-border: #fcd34d;
-  --color-danger: #b91c1c;
-  --color-danger-bg: #fee2e2;
-  --color-danger-border: #fca5a5;
-  --color-info: #0369a1;
-  --color-info-bg: #e0f2fe;
-  --color-info-border: #7dd3fc;
+  --color-warning-bg: #fffbeb;
+  --color-warning-border: #fde68a;
+  --color-danger: #dc2626;
+  --color-danger-bg: #fef2f2;
+  --color-danger-border: #fecaca;
+  --color-info: #0284c7;
+  --color-info-bg: #f0f9ff;
+  --color-info-border: #bae6fd;
 
   /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-base: 1rem;
@@ -62,16 +63,17 @@
   --space-10: 2.5rem;
 
   /* Radii & Shadows */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
   --radius-full: 9999px;
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.1);
-  --shadow-lg: 0 16px 32px rgba(15, 23, 42, 0.18);
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 16px 32px rgba(15, 23, 42, 0.14);
 
   /* Focus & Layers */
-  --focus-ring: 0 0 0 3px rgba(12, 131, 31, 0.24);
+  --focus-ring: 0 0 0 3px rgba(12, 131, 31, 0.2);
   --z-header: 20;
   --z-backdrop: 30;
   --z-sidebar: 40;
@@ -80,7 +82,7 @@
   /* Layout Dimensions */
   --container-max: 1280px;
   --header-height: 64px;
-  --sidebar-width: 256px;
+  --sidebar-width: 260px;
   --transition-fast: 150ms ease;
 }
 
@@ -90,45 +92,47 @@
   /* Brand & Accent Colors (Dark Theme) */
   --color-primary: #22c55e;
   --color-primary-hover: #16a34a;
-  --color-primary-light: rgba(34, 197, 94, 0.16);
+  --color-primary-light: rgba(34, 197, 94, 0.14);
+  --color-primary-border: rgba(34, 197, 94, 0.35);
   --color-accent: #facc15;
   --color-accent-dark: #fde047;
 
   /* Role Accent Colors */
   --color-admin: #60a5fa;
-  --color-admin-bg: rgba(59, 130, 246, 0.18);
+  --color-admin-bg: rgba(59, 130, 246, 0.16);
   --color-shopkeeper: #a78bfa;
-  --color-shopkeeper-bg: rgba(139, 92, 246, 0.18);
+  --color-shopkeeper-bg: rgba(139, 92, 246, 0.16);
   --color-delivery: #fb923c;
-  --color-delivery-bg: rgba(249, 115, 22, 0.18);
+  --color-delivery-bg: rgba(249, 115, 22, 0.16);
 
   /* Neutral Colors (Dark Theme) */
   --color-bg: #0b1120;
   --color-surface: #111827;
   --color-surface-muted: #1e293b;
-  --color-table-hover: #1e293b;
-  --color-border: #334155;
-  --color-border-strong: #475569;
+  --color-table-hover: #1a2436;
+  --color-border: #263244;
+  --color-border-strong: #3b4b63;
   --color-text: #f8fafc;
   --color-text-muted: #94a3b8;
 
   /* Semantic Status Colors */
   --color-success: #4ade80;
-  --color-success-bg: rgba(34, 197, 94, 0.16);
-  --color-success-border: rgba(74, 222, 128, 0.4);
+  --color-success-bg: rgba(34, 197, 94, 0.14);
+  --color-success-border: rgba(74, 222, 128, 0.38);
   --color-warning: #fbbf24;
-  --color-warning-bg: rgba(245, 158, 11, 0.16);
-  --color-warning-border: rgba(251, 191, 36, 0.4);
+  --color-warning-bg: rgba(245, 158, 11, 0.14);
+  --color-warning-border: rgba(251, 191, 36, 0.38);
   --color-danger: #f87171;
-  --color-danger-bg: rgba(239, 68, 68, 0.16);
-  --color-danger-border: rgba(248, 113, 113, 0.4);
+  --color-danger-bg: rgba(239, 68, 68, 0.14);
+  --color-danger-border: rgba(248, 113, 113, 0.38);
   --color-info: #38bdf8;
-  --color-info-bg: rgba(14, 165, 233, 0.16);
-  --color-info-border: rgba(56, 189, 248, 0.4);
+  --color-info-bg: rgba(14, 165, 233, 0.14);
+  --color-info-border: rgba(56, 189, 248, 0.38);
 
   /* Shadows & Focus */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 16px 32px rgba(0, 0, 0, 0.6);
-  --focus-ring: 0 0 0 3px rgba(34, 197, 94, 0.28);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 18px 36px rgba(0, 0, 0, 0.65);
+  --focus-ring: 0 0 0 3px rgba(34, 197, 94, 0.25);
 }

@@ -3,6 +3,7 @@ import {
   REPLACE_STATUS_STEPS,
   RETURN_STATUS_STEPS,
 } from '../../context/CustomerContext';
+import { CheckIcon } from '../common/Icons';
 import './OrderStatusStepper.css';
 
 const STEP_LABELS = {
@@ -52,7 +53,7 @@ function OrderStatusStepper({ currentStatus = 'placed' }) {
             aria-current={isCurrent ? 'step' : undefined}
           >
             <span className="order-step-dot" aria-hidden="true">
-              {isDone ? '✓' : index + 1}
+              {isDone ? <CheckIcon size={13} /> : index + 1}
             </span>
             <span>{STEP_LABELS[step]}</span>
           </li>

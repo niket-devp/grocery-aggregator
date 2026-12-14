@@ -1,7 +1,7 @@
 .pincode-bar {
   background-color: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
-  padding: var(--space-2) 0;
+  padding: 0.6rem 0;
 }
 
 .pincode-bar-inner {
@@ -17,6 +17,19 @@
   align-items: center;
   gap: var(--space-2);
   font-size: var(--font-size-sm);
+  flex-wrap: wrap;
+}
+
+.pincode-bar-pin {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .pincode-bar-form {
@@ -27,8 +40,9 @@
 }
 
 .pincode-bar-input {
-  width: 170px;
-  padding: 0.4rem 0.65rem;
+  width: 175px;
+  min-height: 36px;
+  padding: 0.35rem 0.7rem;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background-color: var(--color-surface);
@@ -44,5 +58,6 @@
 
 .pincode-bar-error {
   font-size: var(--font-size-xs);
+  font-weight: 500;
   color: var(--color-danger);
 }

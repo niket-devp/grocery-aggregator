@@ -1,4 +1,5 @@
 import Button from './Button';
+import { MoonIcon, SunIcon } from './Icons';
 import { useTheme } from '../../context/ThemeContext';
 
 function ThemeToggle() {
@@ -13,7 +14,8 @@ function ThemeToggle() {
       aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
       aria-pressed={isDark}
     >
-      {isDark ? '☀ Light' : '🌙 Dark'}
+      {isDark ? <SunIcon size={15} /> : <MoonIcon size={15} />}
+      <span>{isDark ? 'Light' : 'Dark'}</span>
     </Button>
   );
 }

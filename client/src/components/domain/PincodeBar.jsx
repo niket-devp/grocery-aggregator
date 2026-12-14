@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Button from '../common/Button';
 import StatusBadge from '../common/StatusBadge';
+import { MapPinIcon } from '../common/Icons';
 import { usePincode } from '../../context/PincodeContext';
 import { detectCurrentLocation } from '../../utils/geolocation';
 import './PincodeBar.css';
@@ -58,11 +59,13 @@ function PincodeBar() {
     <div className="pincode-bar">
       <div className="container pincode-bar-inner">
         <div className="pincode-bar-status">
-          <span aria-hidden="true">📍</span>
+          <span className="pincode-bar-pin" aria-hidden="true">
+            <MapPinIcon size={15} />
+          </span>
           {pincode && !isEditing ? (
             <>
               <span>
-                Delivering to pincode <strong>{pincode}</strong>
+                Delivering to pincode <strong className="tabular-nums">{pincode}</strong>
                 {locationSummary ? ` • ${locationSummary}` : ''}
               </span>
               <StatusBadge status="active">Nearby Lowest Price</StatusBadge>
@@ -100,7 +103,7 @@ function PincodeBar() {
               type="text"
               inputMode="numeric"
               maxLength={6}
-              className="pincode-bar-input"
+              className="pincode-bar-input tabular-nums"
               placeholder="Enter 6-digit pincode"
               aria-label="Delivery Pincode"
               value={draft}

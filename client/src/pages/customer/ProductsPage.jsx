@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import StatCard from '../../components/common/StatCard';
 import SearchBar from '../../components/common/SearchBar';
@@ -12,6 +11,14 @@ import LoadingIndicator from '../../components/common/LoadingIndicator';
 import EmptyState from '../../components/common/EmptyState';
 import Notification from '../../components/common/Notification';
 import Button from '../../components/common/Button';
+import {
+  ClockIcon,
+  LayersIcon,
+  MapPinIcon,
+  ShoppingBagIcon,
+  TagIcon,
+  TruckIcon,
+} from '../../components/common/Icons';
 import { MOCK_CATEGORIES } from '../../data/mockData';
 import { MEASUREMENT_UNIT_OPTIONS } from '../../constants/units';
 import { usePincode } from '../../context/PincodeContext';
@@ -63,21 +70,41 @@ function ProductsPage() {
 
   return (
     <div className="stack-lg">
-      <PageHeader
-        title="Fresh Groceries Delivered Fast"
-        subtitle="Browse categories, search products, and shop lowest prices for your delivery pincode."
-      />
+      <section className="storefront-banner" aria-label="FreshCart Storefront Overview">
+        <div className="storefront-banner-copy">
+          <span className="storefront-banner-eyebrow">
+            <ClockIcon size={13} />
+            <span>10-Minute Hyperlocal Delivery</span>
+          </span>
+          <h1 className="storefront-banner-title">Fresh Groceries Delivered Fast</h1>
+          <p className="text-muted">
+            Browse curated aisles, search essentials, and shop verified lowest prices across local neighborhood stores.
+          </p>
+        </div>
+        <div className="storefront-banner-meta">
+          <span className="storefront-meta-item">
+            <TagIcon size={14} />
+            <span>Lowest Nearby Price</span>
+          </span>
+          <span className="storefront-meta-item">
+            <TruckIcon size={14} />
+            <span>Per-Shop Fast Dispatch</span>
+          </span>
+        </div>
+      </section>
 
       <div className="grid grid-3">
         <StatCard
           label="Categories"
           value={`${MOCK_CATEGORIES.length}`}
           hint="Curated grocery aisles"
+          icon={<LayersIcon size={16} />}
         />
         <StatCard
           label="Delivery Area"
           value={pincode || 'Not Set'}
           hint={pincode ? 'Querying nearby lowest prices' : 'Enter pincode above'}
+          icon={<MapPinIcon size={16} />}
         />
         <StatCard
           label="Your Cart"
@@ -87,6 +114,7 @@ function ProductsPage() {
               ? `Subtotal ₹${cartTotals.subtotal}`
               : 'Add items to checkout'
           }
+          icon={<ShoppingBagIcon size={16} />}
         />
       </div>
 

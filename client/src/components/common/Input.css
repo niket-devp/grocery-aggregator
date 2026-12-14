@@ -1,12 +1,13 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 0.35rem;
 }
 
 .field-label {
-  font-size: var(--font-size-sm);
-  font-weight: 500;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--color-text);
 }
 
@@ -17,7 +18,8 @@
 
 .field-input {
   width: 100%;
-  padding: 0.55rem 0.75rem;
+  min-height: 40px;
+  padding: 0.52rem 0.8rem;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background-color: var(--color-surface);
@@ -26,14 +28,50 @@
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
+.field-input:hover:not(:disabled):not(:focus) {
+  border-color: var(--color-text-muted);
+}
+
 .field-input:focus {
   outline: none;
   border-color: var(--color-primary);
   box-shadow: var(--focus-ring);
 }
 
+.field-input:disabled {
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
 .field-input.is-error {
   border-color: var(--color-danger);
+}
+
+.select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.select-wrap .field-input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.25rem;
+  cursor: pointer;
+}
+
+.select-wrap .field-input:disabled {
+  cursor: not-allowed;
+}
+
+.select-chevron {
+  position: absolute;
+  right: 0.75rem;
+  color: var(--color-text-muted);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
 }
 
 .field-helper {
@@ -43,5 +81,6 @@
 
 .field-error {
   font-size: var(--font-size-xs);
+  font-weight: 500;
   color: var(--color-danger);
 }

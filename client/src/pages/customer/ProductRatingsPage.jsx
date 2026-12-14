@@ -7,6 +7,7 @@ import Input from '../../components/common/Input';
 import RatingStars from '../../components/common/RatingStars';
 import StatusBadge from '../../components/common/StatusBadge';
 import Notification from '../../components/common/Notification';
+import { ProductArtwork } from '../../components/domain/ProductArtwork';
 import { ALL_MOCK_PRODUCTS } from '../../data/mockData';
 import { useCustomer } from '../../context/CustomerContext';
 
@@ -67,18 +68,15 @@ function ProductRatingsPage() {
               return (
                 <form
                   key={product.id}
-                  className="stack-sm"
+                  className="stack-sm list-row-divider"
                   onSubmit={(e) => handleRate(e, product)}
-                  style={{
-                    paddingBottom: '0.85rem',
-                    borderBottom: '1px solid var(--color-border)',
-                  }}
                 >
                   <div className="row-between">
-                    <Link to={`/products/${product.id}`}>
-                      <strong>
-                        {product.emoji} {product.name}
-                      </strong>
+                    <Link to={`/products/${product.id}`} className="row-wrap">
+                      <div className="inline-thumb-sm">
+                        <ProductArtwork product={product} size={26} />
+                      </div>
+                      <strong>{product.name}</strong>
                     </Link>
                     <StatusBadge status="delivered">Verified Purchase</StatusBadge>
                   </div>
@@ -123,11 +121,7 @@ function ProductRatingsPage() {
                   return (
                     <div
                       key={`${rev.productId}-${idx}`}
-                      className="stack-sm"
-                      style={{
-                        paddingBottom: '0.6rem',
-                        borderBottom: '1px solid var(--color-border)',
-                      }}
+                      className="stack-sm list-row-divider"
                     >
                       <div className="row-between">
                         <strong>{prod?.name || rev.productId}</strong>
@@ -150,8 +144,11 @@ function ProductRatingsPage() {
             <div className="stack-sm">
               {lockedProducts.map((product) => (
                 <div key={product.id} className="row-between">
-                  <span>
-                    {product.emoji} {product.name}
+                  <span className="row-wrap">
+                    <span className="inline-thumb-sm">
+                      <ProductArtwork product={product} size={26} />
+                    </span>
+                    <span>{product.name}</span>
                   </span>
                   <StatusBadge variant="neutral">Purchase Required</StatusBadge>
                 </div>

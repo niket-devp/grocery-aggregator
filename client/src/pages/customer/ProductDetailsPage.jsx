@@ -8,6 +8,8 @@ import RatingStars from '../../components/common/RatingStars';
 import Input from '../../components/common/Input';
 import Notification from '../../components/common/Notification';
 import EmptyState from '../../components/common/EmptyState';
+import OrderStatusStepper from '../../components/domain/OrderStatusStepper';
+import { ProductArtwork } from '../../components/domain/ProductArtwork';
 import { ALL_MOCK_PRODUCTS } from '../../data/mockData';
 import { useCustomer } from '../../context/CustomerContext';
 
@@ -88,7 +90,11 @@ function ProductDetailsPage() {
               {product.discountPercent > 0 && (
                 <span className="product-card-discount">{product.discountPercent}% OFF</span>
               )}
-              <span aria-hidden="true">{product.emoji}</span>
+              {product.imageUrl ? (
+                <img src={product.imageUrl} alt={product.name} />
+              ) : (
+                <ProductArtwork product={product} size={116} />
+              )}
             </div>
             <div className="row-between">
               <StatusBadge status={stockStatus}>{stockLabel}</StatusBadge>
@@ -168,7 +174,7 @@ function ProductDetailsPage() {
           {productReviews.length > 0 ? (
             <div className="stack-sm">
               {productReviews.map((rev, idx) => (
-                <div key={`${rev.author}-${idx}`} className="stack-sm" style={{ paddingBottom: '0.75rem', borderBottom: '1px solid var(--color-border)' }}>
+                <div key={`${rev.author}-${idx}`} className="stack-sm list-row-divider">
                   <div className="row-between">
                     <strong>{rev.author}</strong>
                     <RatingStars value={rev.rating} readOnly />
