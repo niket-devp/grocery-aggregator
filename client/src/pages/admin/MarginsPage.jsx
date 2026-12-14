@@ -2,27 +2,69 @@ import { useState } from 'react';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
+import Dropdown from '../../components/common/Dropdown';
 import Button from '../../components/common/Button';
 import Notification from '../../components/common/Notification';
 import StatCard from '../../components/common/StatCard';
 import DataTable from '../../components/common/DataTable';
 import { calculateMarginSplit, useAdmin } from '../../context/AdminContext';
 
+const CATEGORY_OPTIONS = [
+  { label: 'Dairy & Bakery', value: 'Dairy & Bakery' },
+  { label: 'Fruits & Veg', value: 'Fruits & Veg' },
+  { label: 'Staples & Grains', value: 'Staples & Grains' },
+  { label: 'Beverages', value: 'Beverages' },
+];
+
+const CALCULATOR_SCOPE_OPTIONS = [
+  { label: 'Global Default Rule', value: 'global' },
+  ...CATEGORY_OPTIONS,
+];
+
 function MarginsPage() {
-  const { margins, updateMargins, orders } = useAdmin();
+  const { margins, updateMargins, categoryMargins, updateCategoryMargin, orders } =
+    useAdmin();
 
   const [platformPercent, setPlatformPercent] = useState(String(margins.platformPercent));
-  const [shopkeeperPercent, setShopkeeperPercent] = useState(String(margins.shopkeeperPercent));
+  const [shopkeeperPercent, setShopkeeperPercent] = useState(
+    String(margins.shopkeeperPercent)
+  );
   const [deliveryPercent, setDeliveryPercent] = useState(String(margins.deliveryPercent));
+
+  const initialCat = CATEGORY_OPTIONS[0].value;
+  const initialCatRule = categoryMargins[initialCat] || margins;
+  const [selectedCategory, setSelectedCategory] = useState(initialCat);
+  const [catPlatformPercent, setCatPlatformPercent] = useState(
+    String(initialCatRule.platformPercent)
+  );
+  const [catShopkeeperPercent, setCatShopkeeperPercent] = useState(
+    String(initialCatRule.shopkeeperPercent)
+  );
+  const [catDeliveryPercent, setCatDeliveryPercent] = useState(
+    String(initialCatRule.deliveryPercent)
+  );
+
+  const [calcScope, setCalcScope] = useState('global');
   const [sampleAmount, setSampleAmount] = useState('1000');
   const [feedback, setFeedback] = useState(null);
 
-  const previewMargins = {
-    platformPercent: Number(platformPercent) || 0,
-    shopkeeperPercent: Number(shopkeeperPercent) || 0,
-    deliveryPercent: Number(deliveryPercent) || 0,
-  };
+  const previewMargins =
+    calcScope === 'global'
+      ? {
+          platformPercent: Number(platformPercent) || 0,
+          shopkeeperPercent: Number(shopkeeperPercent) || 0,
+          deliveryPercent: Number(deliveryPercent) || 0,
+        }
+      : categoryMargins[calcScope] || margins;
   const previewSplit = calculateMarginSplit(sampleAmount, previewMargins);
+
+  const handleCategoryChange = (nextCat) => {
+    setSelectedCategory(nextCat);
+    const rule = categoryMargins[nextCat] || margins;
+    setCatPlatformPercent(String(rule.platformPercent));
+    setCatShopkeeperPercent(String(rule.shopkeeperPercent));
+    setCatDeliveryPercent(String(rule.deliveryPercent));
+  };
 
   const handleSave = (event) => {
     event.preventDefault();
@@ -37,6 +79,55 @@ function MarginsPage() {
       setFeedback({ variant: 'danger', text: result.error });
     }
   };
+
+  const handleSaveCategoryMargin = (event) => {
+    event.preventDefault();
+    const result = updateCategoryMargin({
+      category: selectedCategory,
+      platformPercent: catPlatformPercent,
+      shopkeeperPercent: catShopkeeperPercent,
+      deliveryPercent: catDeliveryPercent,
+    });
+    if (result.ok) {
+      setFeedback({
+        variant: 'success',
+        text: `Updated category margin for ${selectedCategory}.`,
+      });
+    } else {
+      setFeedback({ variant: 'danger', text: result.error });
+    }
+  };
+
+  const categoryRows = CATEGORY_OPTIONS.map((opt) => {
+    const rule = categoryMargins[opt.value] || margins;
+    return {
+      category: opt.value,
+      platformPercent: rule.platformPercent,
+      shopkeeperPercent: rule.shopkeeperPercent,
+      deliveryPercent: rule.deliveryPercent,
+    };
+  });
+
+  const categoryColumns = [
+    { key: 'category', header: 'Category', sortable: true },
+    { key: 'platformPercent', header: 'Platform (%)', align: 'right' },
+    { key: 'shopkeeperPercent', header: 'Shopkeeper (%)', align: 'right' },
+    { key: 'deliveryPercent', header: 'Delivery (%)', align: 'right' },
+    {
+      key: 'action',
+      header: 'Configure',
+      align: 'right',
+      render: (row) => (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => handleCategoryChange(row.category)}
+        >
+          Configure
+        </Button>
+      ),
+    },
+  ];
 
   const orderSplitRows = orders.map((order) => {
     const split = calculateMarginSplit(order.total, margins);
@@ -63,7 +154,7 @@ function MarginsPage() {
     <div className="stack-lg">
       <PageHeader
         title="Margin Configuration"
-        subtitle="Configure commission percentages and preview shopkeeper, delivery, and platform payouts."
+        subtitle="Configure global and category-wise commission percentages and preview shopkeeper, delivery, and platform payouts."
       />
 
       {feedback && (
@@ -74,10 +165,7 @@ function MarginsPage() {
         />
       )}
 
-      <Card
-        title="Commission & Margin Rules"
-        subtitle="Percentages must total 100%."
-      >
+      <Card title="Global Commission & Margin Rules" subtitle="Percentages must total 100%.">
         <form className="grid grid-3" onSubmit={handleSave}>
           <Input
             id="platform-margin"
@@ -106,15 +194,74 @@ function MarginsPage() {
         </form>
       </Card>
 
-      <Card title="Live Payout Calculator" subtitle="Test commission amounts on any sample order total.">
+      <Card
+        title="Category-Wise Commission Rules"
+        subtitle="Override platform, shopkeeper, and delivery splits per grocery category (total 100%)."
+      >
         <div className="stack-md">
-          <Input
-            id="margin-sample-amount"
-            label="Sample Order Amount (₹)"
-            type="number"
-            value={sampleAmount}
-            onChange={(e) => setSampleAmount(e.target.value)}
+          <form className="grid grid-4" onSubmit={handleSaveCategoryMargin}>
+            <Dropdown
+              id="margin-category-select"
+              label="Category"
+              options={CATEGORY_OPTIONS}
+              value={selectedCategory}
+              onChange={(e) => handleCategoryChange(e.target.value)}
+            />
+            <Input
+              id="cat-platform-margin"
+              label="Category Platform (%)"
+              type="number"
+              value={catPlatformPercent}
+              onChange={(e) => setCatPlatformPercent(e.target.value)}
+            />
+            <Input
+              id="cat-shopkeeper-margin"
+              label="Category Shopkeeper (%)"
+              type="number"
+              value={catShopkeeperPercent}
+              onChange={(e) => setCatShopkeeperPercent(e.target.value)}
+            />
+            <Input
+              id="cat-delivery-margin"
+              label="Category Delivery (%)"
+              type="number"
+              value={catDeliveryPercent}
+              onChange={(e) => setCatDeliveryPercent(e.target.value)}
+            />
+            <div>
+              <Button type="submit">Save Category Margin</Button>
+            </div>
+          </form>
+
+          <DataTable
+            columns={categoryColumns}
+            data={categoryRows}
+            ariaLabel="Category margin rules table"
           />
+        </div>
+      </Card>
+
+      <Card
+        title="Live Payout Calculator"
+        subtitle="Test commission amounts using global default or category-specific margin rules."
+      >
+        <div className="stack-md">
+          <div className="grid grid-2">
+            <Dropdown
+              id="margin-calc-scope"
+              label="Margin Rule Scope"
+              options={CALCULATOR_SCOPE_OPTIONS}
+              value={calcScope}
+              onChange={(e) => setCalcScope(e.target.value)}
+            />
+            <Input
+              id="margin-sample-amount"
+              label="Sample Order Amount (₹)"
+              type="number"
+              value={sampleAmount}
+              onChange={(e) => setSampleAmount(e.target.value)}
+            />
+          </div>
           <div className="grid grid-3">
             <StatCard
               label="Shopkeeper Amount"

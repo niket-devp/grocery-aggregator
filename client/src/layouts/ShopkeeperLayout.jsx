@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import DashboardShell from '../components/layout/DashboardShell';
 import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
@@ -11,6 +11,7 @@ function ShopkeeperLayout() {
   const shopkeeper = useShopkeeper();
   const shopAccess = useShopkeeperAccess();
   const availability = shopkeeper?.shopProfile?.availability || 'active';
+  const unreadAlerts = (shopAccess?.shopStockAlerts || []).filter((a) => !a.read).length;
 
   const handleLogout = () => {
     if (shopAccess) {
@@ -29,6 +30,11 @@ function ShopkeeperLayout() {
       links={ROLE_LINKS[ROLES.SHOPKEEPER]}
       topbarRight={
         <>
+          <Link to="/shopkeeper/notifications">
+            <Badge variant={unreadAlerts > 0 ? 'warning' : 'neutral'}>
+              Alerts: {unreadAlerts}
+            </Badge>
+          </Link>
           <Badge variant={availability === 'active' ? 'success' : 'neutral'}>
             Store Status: {availability === 'active' ? 'Active' : 'Offline'}
           </Badge>

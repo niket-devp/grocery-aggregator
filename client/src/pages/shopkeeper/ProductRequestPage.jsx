@@ -7,6 +7,7 @@ import Button from '../../components/common/Button';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
 import Notification from '../../components/common/Notification';
+import { formatUnitValue, MEASUREMENT_UNIT_OPTIONS } from '../../constants/units';
 import { useShopkeeper } from '../../context/ShopkeeperContext';
 
 const CATEGORY_OPTIONS = [
@@ -21,7 +22,8 @@ function ProductRequestPage() {
 
   const [productName, setProductName] = useState('');
   const [category, setCategory] = useState('Dairy & Bakery');
-  const [unit, setUnit] = useState('');
+  const [unitQuantity, setUnitQuantity] = useState('');
+  const [unit, setUnit] = useState('ml');
   const [proposedMrp, setProposedMrp] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
@@ -29,16 +31,24 @@ function ProductRequestPage() {
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    if (!productName.trim() || !unit.trim() || Number(proposedMrp) <= 0) {
-      setError('Enter product name, unit, and a valid positive MRP.');
+    if (!productName.trim() || Number(unitQuantity) <= 0 || !unit.trim() || Number(proposedMrp) <= 0) {
+      setError('Enter product name, positive quantity, unit, and a valid positive MRP.');
       return;
     }
 
     setError('');
-    submitProductRequest({ productName, category, unit, proposedMrp, notes });
+    const formattedUnit = formatUnitValue(unitQuantity, unit);
+    submitProductRequest({
+      productName,
+      category,
+      unit: formattedUnit,
+      proposedMrp,
+      notes,
+    });
     setFeedback(`Product request for "${productName.trim()}" submitted to Admin.`);
     setProductName('');
-    setUnit('');
+    setUnitQuantity('');
+    setUnit('ml');
     setProposedMrp('');
     setNotes('');
   };
@@ -84,14 +94,27 @@ function ProductRequestPage() {
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           />
-          <Input
-            id="req-prod-unit"
-            label="Unit / Weight"
-            placeholder="500 ml"
-            value={unit}
-            onChange={(e) => setUnit(e.target.value)}
-            required
-          />
+          <div className="grid grid-2">
+            <Input
+              id="req-prod-quantity"
+              label="Quantity"
+              type="number"
+              min="1"
+              placeholder="500"
+              value={unitQuantity}
+              onChange={(e) => setUnitQuantity(e.target.value)}
+              required
+            />
+            <Dropdown
+              id="req-prod-unit"
+              label="Unit"
+              placeholder="Select unit"
+              options={MEASUREMENT_UNIT_OPTIONS}
+              value={unit}
+              onChange={(e) => setUnit(e.target.value)}
+              required
+            />
+          </div>
           <Input
             id="req-prod-mrp"
             label="Proposed MRP (₹)"

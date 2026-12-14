@@ -6,9 +6,12 @@ import BarChart from '../../components/common/BarChart';
 import Notification from '../../components/common/Notification';
 import Button from '../../components/common/Button';
 import { useShopkeeper } from '../../context/ShopkeeperContext';
+import { useShopkeeperAccess } from '../../context/ShopAccessContext';
 
 function ShopkeeperDashboardPage() {
   const { myProducts, orders, salesHistory, shopProfile } = useShopkeeper();
+  const shopAccess = useShopkeeperAccess();
+  const adminAlerts = shopAccess?.shopStockAlerts || [];
 
   const incomingCount = orders.filter((o) => o.status === 'placed').length;
   const toPackCount = orders.filter((o) => o.status === 'accepted').length;
@@ -58,9 +61,24 @@ function ShopkeeperDashboardPage() {
           />
         </Card>
 
-        <Card title="Low-Stock Warnings" subtitle="Items at or below minimum threshold.">
-          {lowStockItems.length > 0 ? (
+        <Card title="Low-Stock Warnings & Admin Alerts" subtitle="Admin alerts and items at or below minimum threshold.">
+          {adminAlerts.length > 0 || lowStockItems.length > 0 ? (
             <div className="stack-sm">
+              {adminAlerts.map((alert) => (
+                <Notification
+                  key={alert.id}
+                  variant={alert.status === 'out_of_stock' ? 'danger' : 'warning'}
+                  title={alert.title}
+                  message={alert.message}
+                  action={
+                    <Link to="/shopkeeper/notifications">
+                      <Button size="sm" variant="outline">
+                        View Alert
+                      </Button>
+                    </Link>
+                  }
+                />
+              ))}
               {lowStockItems.map((item) => (
                 <Notification
                   key={item.id}
@@ -70,7 +88,7 @@ function ShopkeeperDashboardPage() {
                   action={
                     <Link to="/shopkeeper/inventory">
                       <Button size="sm" variant="secondary">
-                        Restock
+                        Update Stock
                       </Button>
                     </Link>
                   }

@@ -22,16 +22,16 @@ function ShopAccessGuard() {
   }
 
   const isPending = loggedInShop?.status === 'pending';
-  const isDeactive = loggedInShop?.status === 'deactive';
+  const isInactive = loggedInShop?.status === 'inactive';
 
-  const notifVariant = isDeactive ? 'danger' : isPending ? 'warning' : 'info';
-  const notifTitle = isDeactive
-    ? 'Store Deactivated'
+  const notifVariant = isInactive ? 'danger' : isPending ? 'warning' : 'info';
+  const notifTitle = isInactive
+    ? 'Store Inactive'
     : isPending
       ? 'Waiting for Admin Approval'
       : 'Shop Registration Required';
-  const notifMessage = isDeactive
-    ? `Your shop account (${loggedInShop.email}) has been marked deactive by Admin.`
+  const notifMessage = isInactive
+    ? `Your shop account (${loggedInShop.email}) has been marked inactive by Admin.`
     : isPending
       ? `Your shop request for ${loggedInShop.email} is still pending Admin verification.`
       : 'Submit your shop details first. Once Admin approves your request, /shopkeeper will unlock.';

@@ -7,14 +7,22 @@ import Dropdown from '../../components/common/Dropdown';
 import EmptyState from '../../components/common/EmptyState';
 import { useAdmin } from '../../context/AdminContext';
 
+import { useShopkeeperAccess } from '../../context/ShopAccessContext';
+
 const ALERT_FILTER_OPTIONS = [
   { label: 'Low Stock Only', value: 'low_stock' },
   { label: 'Out of Stock Only', value: 'out_of_stock' },
 ];
 
 function LowStockNotificationsPage() {
-  const { lowStockAlerts, restockInventoryItem, dismissLowStockAlert } = useAdmin();
+  const { lowStockAlerts, dismissLowStockAlert } = useAdmin();
+  const shopAccess = useShopkeeperAccess();
   const [filter, setFilter] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  const sentAlertIds = new Set(
+    (shopAccess?.shopStockAlerts || []).map((alert) => alert.inventoryId)
+  );
 
   const filteredAlerts = useMemo(
     () =>
@@ -22,12 +30,28 @@ function LowStockNotificationsPage() {
     [lowStockAlerts, filter]
   );
 
+  const handleSendShopAlert = (alert) => {
+    shopAccess?.sendShopLowStockAlert({
+      inventoryId: alert.inventoryId,
+      shopName: alert.shopName,
+      product: alert.product,
+      stock: alert.stock,
+      threshold: alert.threshold,
+      status: alert.status,
+    });
+    setFeedback(`Sent low-stock alert to ${alert.shopName} for ${alert.product}.`);
+  };
+
   return (
     <div className="stack-lg">
       <PageHeader
         title="Low-Stock Notifications"
-        subtitle="Monitor products falling below shopkeeper threshold and trigger quick restock."
+        subtitle="Monitor products falling below shopkeeper threshold and send alerts to shopkeepers."
       />
+
+      {feedback && (
+        <Notification variant="success" message={feedback} onDismiss={() => setFeedback('')} />
+      )}
 
       <Card>
         <div className="grid grid-2">
@@ -54,10 +78,10 @@ function LowStockNotificationsPage() {
               action={
                 <Button
                   size="sm"
-                  variant="outline"
-                  onClick={() => restockInventoryItem(alert.inventoryId, 10)}
+                  variant={sentAlertIds.has(alert.inventoryId) ? 'secondary' : 'outline'}
+                  onClick={() => handleSendShopAlert(alert)}
                 >
-                  Restock +10
+                  {sentAlertIds.has(alert.inventoryId) ? 'Alert Sent' : 'Alert Shopkeeper'}
                 </Button>
               }
             />

@@ -1,7 +1,12 @@
 {
   "adminAccount": {
     "name": "Vikram Rao",
-    "email": "admin@freshcart.in"
+    "username": "admin_vikram",
+    "email": "admin@freshcart.in",
+    "phone": "9810010010",
+    "address": "Level 4, FreshCart HQ, Baner, Pune (411001)",
+    "photoUrl": "",
+    "notificationsEnabled": true
   },
   "masterProducts": [
     {
@@ -10,7 +15,10 @@
       "category": "Dairy & Bakery",
       "unit": "1 L",
       "mrp": 72,
-      "status": "active"
+      "threshold": 8,
+      "status": "active",
+      "allowedPincodes": ["411001", "400001"],
+      "restrictedPincodes": []
     },
     {
       "id": "mp-2",
@@ -18,7 +26,10 @@
       "category": "Fruits & Veg",
       "unit": "1 kg",
       "mrp": 180,
-      "status": "active"
+      "threshold": 10,
+      "status": "active",
+      "allowedPincodes": ["411001"],
+      "restrictedPincodes": ["400001"]
     },
     {
       "id": "mp-3",
@@ -26,7 +37,10 @@
       "category": "Staples & Grains",
       "unit": "5 kg",
       "mrp": 560,
-      "status": "active"
+      "threshold": 5,
+      "status": "active",
+      "allowedPincodes": ["411001", "400001"],
+      "restrictedPincodes": []
     },
     {
       "id": "mp-4",
@@ -34,7 +48,10 @@
       "category": "Beverages",
       "unit": "500 ml",
       "mrp": 110,
-      "status": "active"
+      "threshold": 6,
+      "status": "active",
+      "allowedPincodes": ["411001"],
+      "restrictedPincodes": ["400001"]
     },
     {
       "id": "mp-5",
@@ -42,7 +59,10 @@
       "category": "Dairy & Bakery",
       "unit": "6 pcs",
       "mrp": 65,
-      "status": "active"
+      "threshold": 8,
+      "status": "active",
+      "allowedPincodes": ["411001", "400001"],
+      "restrictedPincodes": []
     }
   ],
   "permissionRequests": [
@@ -213,6 +233,28 @@
     "platformPercent": 10,
     "shopkeeperPercent": 80,
     "deliveryPercent": 10
+  },
+  "categoryMargins": {
+    "Dairy & Bakery": {
+      "platformPercent": 8,
+      "shopkeeperPercent": 82,
+      "deliveryPercent": 10
+    },
+    "Fruits & Veg": {
+      "platformPercent": 12,
+      "shopkeeperPercent": 78,
+      "deliveryPercent": 10
+    },
+    "Staples & Grains": {
+      "platformPercent": 6,
+      "shopkeeperPercent": 84,
+      "deliveryPercent": 10
+    },
+    "Beverages": {
+      "platformPercent": 15,
+      "shopkeeperPercent": 75,
+      "deliveryPercent": 10
+    }
   },
   "salesEntries": [
     {

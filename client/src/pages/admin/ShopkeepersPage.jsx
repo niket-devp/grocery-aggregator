@@ -14,13 +14,13 @@ import { useShopAccess } from '../../context/ShopAccessContext';
 
 const STATUS_FILTER_OPTIONS = [
   { label: 'Active', value: 'active' },
-  { label: 'Deactive', value: 'deactive' },
+  { label: 'Inactive', value: 'inactive' },
   { label: 'Pending Approval', value: 'pending' },
 ];
 
 const STORE_STATE_OPTIONS = [
   { label: 'Active', value: 'active' },
-  { label: 'Deactive', value: 'deactive' },
+  { label: 'Inactive', value: 'inactive' },
   { label: 'Pending', value: 'pending' },
 ];
 
@@ -182,7 +182,7 @@ function ShopkeepersPage() {
     <div className="stack-lg">
       <PageHeader
         title="Shopkeeper Management"
-        subtitle="Add, edit, remove, and update store states (active, deactive, pending) for shopkeepers."
+        subtitle="Add, edit, remove, and update store states (active, inactive, pending) for shopkeepers."
         actions={<Button onClick={openAddModal}>Add Shopkeeper</Button>}
       />
 

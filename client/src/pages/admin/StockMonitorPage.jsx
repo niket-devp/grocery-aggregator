@@ -6,7 +6,9 @@ import StatusBadge from '../../components/common/StatusBadge';
 import Dropdown from '../../components/common/Dropdown';
 import Button from '../../components/common/Button';
 import StatCard from '../../components/common/StatCard';
+import Notification from '../../components/common/Notification';
 import { getStockStatus, useAdmin } from '../../context/AdminContext';
+import { useShopkeeperAccess } from '../../context/ShopAccessContext';
 
 const STOCK_STATUS_OPTIONS = [
   { label: 'In Stock', value: 'in_stock' },
@@ -15,9 +17,27 @@ const STOCK_STATUS_OPTIONS = [
 ];
 
 function StockMonitorPage() {
-  const { inventory, restockInventoryItem } = useAdmin();
+  const { inventory } = useAdmin();
+  const shopAccess = useShopkeeperAccess();
   const [shopFilter, setShopFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  const sentAlertIds = new Set(
+    (shopAccess?.shopStockAlerts || []).map((alert) => alert.inventoryId)
+  );
+
+  const handleSendAlert = (row) => {
+    shopAccess?.sendShopLowStockAlert({
+      inventoryId: row.id,
+      shopName: row.shopName,
+      product: row.product,
+      stock: row.stock,
+      threshold: row.threshold,
+      status: row.status,
+    });
+    setFeedback(`Low-stock alert sent to ${row.shopName} for ${row.product}.`);
+  };
 
   const shopOptions = useMemo(() => {
     const names = Array.from(new Set(inventory.map((i) => i.shopName)));
@@ -76,17 +96,20 @@ function StockMonitorPage() {
     },
     {
       key: 'action',
-      header: 'Quick Restock',
+      header: 'Shopkeeper Alert',
       align: 'right',
-      render: (row) => (
-        <Button
-          size="sm"
-          variant={row.status === 'in_stock' ? 'secondary' : 'outline'}
-          onClick={() => restockInventoryItem(row.id, 10)}
-        >
-          Restock +10
-        </Button>
-      ),
+      render: (row) =>
+        row.status === 'in_stock' ? (
+          <span className="text-muted">Healthy</span>
+        ) : (
+          <Button
+            size="sm"
+            variant={sentAlertIds.has(row.id) ? 'secondary' : 'outline'}
+            onClick={() => handleSendAlert(row)}
+          >
+            {sentAlertIds.has(row.id) ? 'Alert Sent' : 'Alert Shopkeeper'}
+          </Button>
+        ),
     },
   ];
 
@@ -94,8 +117,12 @@ function StockMonitorPage() {
     <div className="stack-lg">
       <PageHeader
         title="Shop-Wise Stock Monitor"
-        subtitle="View products available in each shop, inspect remaining stock, and highlight low-stock items."
+        subtitle="Monitor shopkeeper inventory levels and send low-stock alerts to shopkeepers when stock runs low."
       />
+
+      {feedback && (
+        <Notification variant="success" message={feedback} onDismiss={() => setFeedback('')} />
+      )}
 
       <div className="grid grid-3">
         <StatCard label="Tracked SKUs" value={`${inventory.length}`} hint="Across partner shops" />

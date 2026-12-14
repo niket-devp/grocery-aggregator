@@ -25,6 +25,10 @@ export function calculateMarginSplit(amount, margins) {
   };
 }
 
+export function getProductAccessStatus(product) {
+  return (product?.restrictedPincodes?.length || 0) > 0 ? 'restricted' : 'allowed';
+}
+
 const ADMIN_AUTH_KEY = 'freshcart-admin-auth';
 
 export function AdminProvider({ children }) {
@@ -38,17 +42,18 @@ export function AdminProvider({ children }) {
   const [permissionRequests, setPermissionRequests] = useState(
     mockAdminData.permissionRequests
   );
-  const [inventory, setInventory] = useState(mockAdminData.shopInventory);
+  const [rawInventory] = useState(mockAdminData.shopInventory);
   const [dismissedAlertIds, setDismissedAlertIds] = useState([]);
-  const [deliveryPartners, setDeliveryPartners] = useState(
-    mockAdminData.deliveryPartners
-  );
-  const [orders, setOrders] = useState(mockAdminData.adminOrders);
+  const [orders] = useState(mockAdminData.adminOrders);
   const [margins, setMargins] = useState(mockAdminData.margins);
+  const [categoryMargins, setCategoryMargins] = useState(
+    mockAdminData.categoryMargins || {}
+  );
   const [salesEntries] = useState(mockAdminData.salesEntries);
 
   const loginAdmin = ({ email, name }) => {
     setAdminUser((prev) => ({
+      ...prev,
       name: name || prev.name,
       email: email || prev.email,
     }));
@@ -69,14 +74,29 @@ export function AdminProvider({ children }) {
     }
   };
 
-  const addProduct = ({ name, category, unit, mrp }) => {
+  const updateAdminProfile = (updates) => {
+    setAdminUser((prev) => ({ ...prev, ...updates }));
+  };
+
+  const addProduct = ({
+    name,
+    category,
+    unit = '1 unit',
+    mrp,
+    threshold = 10,
+    allowedPincodes = [],
+    restrictedPincodes = [],
+  }) => {
     const entry = {
       id: `mp-${Date.now()}`,
       name: name.trim(),
       category: category.trim(),
       unit: unit.trim(),
       mrp: Number(mrp),
+      threshold: Number(threshold),
       status: 'active',
+      allowedPincodes,
+      restrictedPincodes,
     };
     setProducts((prev) => [entry, ...prev]);
     return entry;
@@ -86,10 +106,58 @@ export function AdminProvider({ children }) {
     setProducts((prev) =>
       prev.map((item) =>
         item.id === id
-          ? { ...item, ...updates, mrp: Number(updates.mrp ?? item.mrp) }
+          ? {
+              ...item,
+              ...updates,
+              mrp: Number(updates.mrp ?? item.mrp),
+              threshold: Number(updates.threshold ?? item.threshold ?? 8),
+            }
           : item
       )
     );
+  };
+
+  const setProductPincodeAccess = ({ productId, pincode, action }) => {
+    const cleaned = String(pincode || '').trim();
+    if (!/^\d{6}$/.test(cleaned)) {
+      return { ok: false, error: 'Enter a valid 6-digit pincode.' };
+    }
+
+    setProducts((prev) =>
+      prev.map((item) => {
+        if (item.id !== productId) return item;
+        const currentAllowed = item.allowedPincodes || [];
+        const currentRestricted = item.restrictedPincodes || [];
+
+        if (action === 'allow') {
+          return {
+            ...item,
+            allowedPincodes: currentAllowed.includes(cleaned)
+              ? currentAllowed
+              : [...currentAllowed, cleaned],
+            restrictedPincodes: currentRestricted.filter((pin) => pin !== cleaned),
+          };
+        }
+
+        if (action === 'restrict') {
+          return {
+            ...item,
+            restrictedPincodes: currentRestricted.includes(cleaned)
+              ? currentRestricted
+              : [...currentRestricted, cleaned],
+            allowedPincodes: currentAllowed.filter((pin) => pin !== cleaned),
+          };
+        }
+
+        return {
+          ...item,
+          allowedPincodes: currentAllowed.filter((pin) => pin !== cleaned),
+          restrictedPincodes: currentRestricted.filter((pin) => pin !== cleaned),
+        };
+      })
+    );
+
+    return { ok: true };
   };
 
   const removeProduct = (id) => {
@@ -102,14 +170,21 @@ export function AdminProvider({ children }) {
     );
   };
 
-  const restockInventoryItem = (id, addedQty = 10) => {
-    setInventory((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, stock: item.stock + Number(addedQty) } : item
-      )
+  const inventory = useMemo(() => {
+    const thresholdByProduct = new Map(
+      products.map((p) => [p.name.toLowerCase(), p.threshold])
     );
-    setDismissedAlertIds((prev) => prev.filter((alertId) => alertId !== `alert-${id}`));
-  };
+    return rawInventory.map((item) => {
+      const configuredThreshold = thresholdByProduct.get(item.product.toLowerCase());
+      return {
+        ...item,
+        threshold:
+          typeof configuredThreshold === 'number'
+            ? configuredThreshold
+            : item.threshold,
+      };
+    });
+  }, [rawInventory, products]);
 
   const lowStockAlerts = useMemo(() => {
     return inventory
@@ -142,46 +217,6 @@ export function AdminProvider({ children }) {
     );
   };
 
-  const reassignOrder = ({ orderId, targetShopName, reason }) => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id !== orderId) return order;
-        const historyEntry = {
-          fromShop: order.shopName,
-          toShop: targetShopName,
-          reason: reason.trim() || 'Admin reassignment',
-          date: new Date().toISOString().slice(0, 10),
-        };
-        return {
-          ...order,
-          shopName: targetShopName,
-          status: order.status === 'rejected' ? 'placed' : order.status,
-          reassignmentHistory: [...(order.reassignmentHistory || []), historyEntry],
-        };
-      })
-    );
-  };
-
-  const assignDeliveryPartner = ({ orderId, partnerName }) => {
-    setOrders((prev) =>
-      prev.map((order) => {
-        if (order.id !== orderId) return order;
-        return {
-          ...order,
-          deliveryPartner: partnerName,
-          status: order.status === 'accepted' ? 'packed' : order.status,
-        };
-      })
-    );
-    setDeliveryPartners((prev) =>
-      prev.map((partner) =>
-        partner.name === partnerName
-          ? { ...partner, activeOrders: partner.activeOrders + 1 }
-          : partner
-      )
-    );
-  };
-
   const updateMargins = ({ platformPercent, shopkeeperPercent, deliveryPercent }) => {
     const p = Number(platformPercent);
     const s = Number(shopkeeperPercent);
@@ -199,6 +234,34 @@ export function AdminProvider({ children }) {
     return { ok: true };
   };
 
+  const updateCategoryMargin = ({
+    category,
+    platformPercent,
+    shopkeeperPercent,
+    deliveryPercent,
+  }) => {
+    const p = Number(platformPercent);
+    const s = Number(shopkeeperPercent);
+    const d = Number(deliveryPercent);
+
+    if (!category || p < 0 || s < 0 || d < 0 || p + s + d !== 100) {
+      return {
+        ok: false,
+        error: 'Category commission percentages must be non-negative and total 100%.',
+      };
+    }
+
+    setCategoryMargins((prev) => ({
+      ...prev,
+      [category]: {
+        platformPercent: p,
+        shopkeeperPercent: s,
+        deliveryPercent: d,
+      },
+    }));
+    return { ok: true };
+  };
+
   return (
     <AdminContext.Provider
       value={{
@@ -206,22 +269,22 @@ export function AdminProvider({ children }) {
         isAdminAuthenticated,
         loginAdmin,
         logoutAdmin,
+        updateAdminProfile,
         products,
         addProduct,
         updateProduct,
         removeProduct,
+        setProductPincodeAccess,
         permissionRequests,
         resolvePermissionRequest,
         inventory,
         lowStockAlerts,
-        restockInventoryItem,
         dismissLowStockAlert,
-        deliveryPartners,
         orders,
-        reassignOrder,
-        assignDeliveryPartner,
         margins,
         updateMargins,
+        categoryMargins,
+        updateCategoryMargin,
         salesEntries,
       }}
     >

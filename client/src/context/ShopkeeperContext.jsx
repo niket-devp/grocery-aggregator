@@ -73,7 +73,7 @@ export function ShopkeeperProvider({ children }) {
     return entry;
   };
 
-  const updateProductPricing = ({ productId, sellingPrice, discountPercent }) => {
+  const updateProductPricing = ({ productId, sellingPrice, discountPercent, unit }) => {
     const target = myProducts.find((p) => p.id === productId);
     if (!target) return { ok: false, error: 'Product not found.' };
 
@@ -93,7 +93,12 @@ export function ShopkeeperProvider({ children }) {
     setMyProducts((prev) =>
       prev.map((item) =>
         item.id === productId
-          ? { ...item, sellingPrice: price, discountPercent: discount }
+          ? {
+              ...item,
+              sellingPrice: price,
+              discountPercent: discount,
+              unit: unit ? unit.trim() : item.unit,
+            }
           : item
       )
     );

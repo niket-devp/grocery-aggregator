@@ -22,6 +22,7 @@ function loadInitialState() {
     submittedRequestId: null,
     loggedInShopEmail: '',
     notifications: [],
+    shopStockAlerts: [],
   };
   if (typeof window === 'undefined') return defaultState;
   try {
@@ -35,6 +36,7 @@ function loadInitialState() {
       submittedRequestId: parsed.submittedRequestId || null,
       loggedInShopEmail: parsed.loggedInShopEmail || '',
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+      shopStockAlerts: Array.isArray(parsed.shopStockAlerts) ? parsed.shopStockAlerts : [],
     };
   } catch {
     // Ignore invalid storage data
@@ -245,6 +247,57 @@ export function ShopAccessProvider({ children }) {
     });
   };
 
+  const sendShopLowStockAlert = ({
+    inventoryId,
+    shopName,
+    product,
+    stock,
+    threshold,
+    status,
+  }) => {
+    const entry = {
+      id: `stock-alert-${inventoryId || Date.now()}`,
+      inventoryId: inventoryId || null,
+      shopName,
+      product,
+      stock: Number(stock),
+      threshold: Number(threshold),
+      status: status || (Number(stock) <= 0 ? 'out_of_stock' : 'low_stock'),
+      title:
+        Number(stock) <= 0
+          ? `Out of Stock Alert — ${product}`
+          : `Low Stock Alert — ${product}`,
+      message: `Admin sent a low-stock alert for ${product} at ${shopName} (${stock} left, min ${threshold}). Please update inventory in the Shopkeeper Inventory page.`,
+      createdAt: new Date().toISOString().slice(0, 10),
+      read: false,
+    };
+
+    const existingFiltered = state.shopStockAlerts.filter(
+      (item) => !(item.inventoryId && item.inventoryId === entry.inventoryId)
+    );
+    persist({
+      ...state,
+      shopStockAlerts: [entry, ...existingFiltered],
+    });
+    return entry;
+  };
+
+  const markShopAlertRead = (alertId) => {
+    persist({
+      ...state,
+      shopStockAlerts: state.shopStockAlerts.map((a) =>
+        a.id === alertId ? { ...a, read: true } : a
+      ),
+    });
+  };
+
+  const dismissShopAlert = (alertId) => {
+    persist({
+      ...state,
+      shopStockAlerts: state.shopStockAlerts.filter((a) => a.id !== alertId),
+    });
+  };
+
   const submittedRequest =
     state.shopRequests.find((item) => item.id === state.submittedRequestId) || null;
 
@@ -272,6 +325,7 @@ export function ShopAccessProvider({ children }) {
         isShopkeeperAuthenticated,
         isShopkeeperApproved,
         notifications: state.notifications,
+        shopStockAlerts: state.shopStockAlerts,
         submitShopRequest,
         approveShopRequest,
         removeShopRequest,
@@ -281,6 +335,9 @@ export function ShopAccessProvider({ children }) {
         logoutShopkeeper,
         markNotificationRead,
         dismissNotification,
+        sendShopLowStockAlert,
+        markShopAlertRead,
+        dismissShopAlert,
       }}
     >
       {children}
