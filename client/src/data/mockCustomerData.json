@@ -218,8 +218,12 @@
   "defaultCustomer": {
     "id": "cust-101",
     "name": "Aarav Sharma",
+    "username": "aarav_sharma",
     "email": "aarav@freshcart.in",
-    "phone": "+91 98765 43210",
+    "phone": "9876543210",
+    "address": "Flat 402, Baner Residency, Baner Road, Pune (411001)",
+    "photoUrl": "",
+    "notificationsEnabled": true,
     "defaultPincode": "411001",
     "addresses": [
       {

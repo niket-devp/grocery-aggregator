@@ -8,8 +8,6 @@ export const ROLES = {
 export const ROLE_LINKS = {
   [ROLES.CUSTOMER]: [
     { label: 'Home', to: '/' },
-    { label: 'Categories', to: '/categories' },
-    { label: 'Products', to: '/products' },
     { label: 'Cart', to: '/cart' },
     { label: 'My Orders', to: '/orders' },
     { label: 'Notifications', to: '/notifications' },
@@ -19,14 +17,14 @@ export const ROLE_LINKS = {
   [ROLES.ADMIN]: [
     { label: 'Dashboard', to: '/admin' },
     { label: 'Shopkeepers', to: '/admin/shopkeepers' },
+    { label: 'Delivery Partners', to: '/admin/delivery-partners' },
     { label: 'Master Products', to: '/admin/products' },
     { label: 'Stock Monitor', to: '/admin/stock' },
     { label: 'Low-Stock Alerts', to: '/admin/notifications' },
-    { label: 'Orders & Dispatch', to: '/admin/orders' },
-    { label: 'Order Reassignment', to: '/admin/reassignment' },
-    { label: 'Delivery Assignment', to: '/admin/delivery-assignment' },
+    { label: 'Orders', to: '/admin/orders' },
     { label: 'Margins', to: '/admin/margins' },
     { label: 'Sales Reports', to: '/admin/reports' },
+    { label: 'Profile', to: '/admin/profile' },
   ],
   [ROLES.SHOPKEEPER]: [
     { label: 'Dashboard', to: '/shopkeeper' },
@@ -39,12 +37,16 @@ export const ROLE_LINKS = {
     { label: 'Inventory', to: '/shopkeeper/inventory' },
     { label: 'Order Management', to: '/shopkeeper/orders' },
     { label: 'Order Packing', to: '/shopkeeper/packing' },
+    { label: 'Notifications', to: '/shopkeeper/notifications' },
     { label: 'Sales Reports', to: '/shopkeeper/reports' },
   ],
   [ROLES.DELIVERY]: [
-    { label: 'Overview', to: '/delivery' },
+    { label: 'Dashboard', to: '/delivery' },
     { label: 'Assigned Orders', to: '/delivery/orders' },
-    { label: 'Completed & Earnings', to: '/delivery/earnings' },
+    { label: 'Pickup Confirm', to: '/delivery/pickup' },
+    { label: 'Delivery Confirm', to: '/delivery/complete' },
+    { label: 'Completed History', to: '/delivery/history' },
+    { label: 'Earnings', to: '/delivery/earnings' },
     { label: 'Profile', to: '/delivery/profile' },
   ],
 };
