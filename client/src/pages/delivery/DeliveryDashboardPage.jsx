@@ -1,26 +1,140 @@
+import { Link } from 'react-router-dom';
 import PageHeader from '../../components/common/PageHeader';
 import StatCard from '../../components/common/StatCard';
 import Card from '../../components/common/Card';
+import Button from '../../components/common/Button';
+import StatusBadge from '../../components/common/StatusBadge';
+import EmptyState from '../../components/common/EmptyState';
+import { useDelivery } from '../../context/DeliveryContext';
+import './DeliveryPanel.css';
 
 function DeliveryDashboardPage() {
+  const {
+    partnerProfile,
+    updatePartnerProfile,
+    assignedOrders,
+    earningsSummary,
+  } = useDelivery();
+
+  const readyPickupCount = assignedOrders.filter(
+    (o) => o.status === 'accepted' || o.status === 'packed'
+  ).length;
+  const inTransitCount = assignedOrders.filter(
+    (o) => o.status === 'picked_up' || o.status === 'out_for_delivery'
+  ).length;
+  const isAvailable = partnerProfile.availability === 'available';
+
+  const toggleAvailability = () => {
+    updatePartnerProfile({
+      availability: isAvailable ? 'offline' : 'available',
+    });
+  };
+
   return (
     <div className="stack-lg">
       <PageHeader
         title="Delivery Overview"
-        subtitle="Check newly assigned deliveries, active pickups, and today's earnings."
+        subtitle={`Welcome, ${partnerProfile.name} • Zone: ${partnerProfile.city} • ${partnerProfile.vehicleType} (${partnerProfile.vehicleNumber})`}
+        actions={
+          <div className="row-wrap">
+            <Button
+              size="sm"
+              variant={isAvailable ? 'outline' : 'primary'}
+              onClick={toggleAvailability}
+            >
+              {isAvailable ? 'Go Offline' : 'Go Online'}
+            </Button>
+            <Link to="/delivery/orders">
+              <Button size="sm">View Assigned Orders</Button>
+            </Link>
+          </div>
+        }
       />
 
-      <div className="grid grid-3">
-        <StatCard label="Assigned Orders" value="0" hint="Ready for pickup or delivery" />
-        <StatCard label="Completed Today" value="0" hint="Delivered orders" />
-        <StatCard label="Total Earnings" value="₹0.00" hint="Based on delivery partner margin" />
+      <div className="grid grid-4">
+        <StatCard
+          label="Assigned Orders"
+          value={`${assignedOrders.length}`}
+          hint={`${readyPickupCount} ready for pickup`}
+        />
+        <StatCard
+          label="In Transit"
+          value={`${inTransitCount}`}
+          hint="Picked up / out for delivery"
+        />
+        <StatCard
+          label="Completed Deliveries"
+          value={`${earningsSummary.completedCount}`}
+          hint={`Avg ₹${earningsSummary.avgPerDelivery} / delivery`}
+        />
+        <StatCard
+          label="Total Earnings"
+          value={`₹${earningsSummary.totalEarnings.toFixed(2)}`}
+          hint="Simulated payouts + tips"
+        />
       </div>
 
       <Card
-        title="Active Shift Summary"
-        subtitle="Assigned pickup and drop-off tasks will appear in Assigned Orders."
+        title="Active Shift Queue"
+        subtitle="Quickly confirm pickups or complete active customer deliveries on mobile."
       >
-        <p className="text-muted">No active deliveries right now.</p>
+        {assignedOrders.length > 0 ? (
+          <div className="stack-md">
+            {assignedOrders.map((order) => (
+              <div key={order.id} className="delivery-order-card">
+                <div className="row-between">
+                  <div className="row-wrap">
+                    <strong>{order.id}</strong>
+                    <StatusBadge status={order.status} />
+                  </div>
+                  <span className="delivery-payout-pill">Payout ₹{order.payout}</span>
+                </div>
+
+                <div className="delivery-stops">
+                  <div className="delivery-stop">
+                    <span className="delivery-stop-label">Pickup Shop</span>
+                    <strong>{order.shopName}</strong>
+                    <span className="text-muted">{order.pickupAddress}</span>
+                  </div>
+                  <div className="delivery-stop">
+                    <span className="delivery-stop-label">Drop-off Customer</span>
+                    <strong>{order.customerName}</strong>
+                    <span className="text-muted">{order.deliveryAddress}</span>
+                  </div>
+                </div>
+
+                <div className="delivery-actions">
+                  <Link to={`/delivery/orders/${order.id}`}>
+                    <Button size="sm" variant="secondary">
+                      Order Details
+                    </Button>
+                  </Link>
+                  {(order.status === 'accepted' || order.status === 'packed') && (
+                    <Link to={`/delivery/pickup/${order.id}`}>
+                      <Button size="sm">Confirm Pickup</Button>
+                    </Link>
+                  )}
+                  {(order.status === 'picked_up' || order.status === 'out_for_delivery') && (
+                    <Link to={`/delivery/complete/${order.id}`}>
+                      <Button size="sm">Confirm Delivery</Button>
+                    </Link>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon="🛵"
+            title="All assigned deliveries completed"
+            description="Great job! Check Completed History or Earnings Dashboard for your shift summary."
+            action={
+              <Link to="/delivery/earnings">
+                <Button variant="outline">View Earnings Dashboard</Button>
+              </Link>
+            }
+          />
+        )}
       </Card>
     </div>
   );

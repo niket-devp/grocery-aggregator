@@ -1,0 +1,88 @@
+.delivery-order-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  box-shadow: var(--shadow-sm);
+}
+
+.delivery-stops {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.delivery-stop {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-muted);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.delivery-stop-label {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.delivery-phone-link {
+  color: var(--color-delivery);
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
+
+.delivery-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.delivery-check-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-muted);
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.delivery-check-item input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-delivery);
+}
+
+.delivery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.delivery-payout-pill {
+  font-weight: 700;
+  color: var(--color-primary);
+  font-size: var(--font-size-base);
+}
+
+@media (max-width: 640px) {
+  .delivery-stops {
+    grid-template-columns: 1fr;
+  }
+
+  .delivery-actions > a,
+  .delivery-actions > button {
+    flex: 1 1 100%;
+  }
+}

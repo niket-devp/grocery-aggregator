@@ -7,101 +7,197 @@ import EmptyState from '../../components/common/EmptyState';
 import StatusBadge from '../../components/common/StatusBadge';
 import { useCustomer } from '../../context/CustomerContext';
 import { useShopkeeperAccess } from '../../context/ShopAccessContext';
+import { useDelivery } from '../../context/DeliveryContext';
 
 function CustomerNotificationsPage() {
-  const { customer, isAuthenticated } = useCustomer();
+  const {
+    customer,
+    isAuthenticated,
+    customerNotifications,
+    markCustomerNotificationRead,
+    dismissCustomerNotification,
+  } = useCustomer();
   const shopAccess = useShopkeeperAccess();
+  const delivery = useDelivery();
 
-  if (!isAuthenticated) {
+  const userEmail = customer.email.toLowerCase();
+  const shopNotifications = isAuthenticated
+    ? (shopAccess?.notifications || []).filter(
+        (notif) => !notif.recipientEmail || notif.recipientEmail === userEmail
+      )
+    : [];
+  const deliveryNotifications = isAuthenticated
+    ? (delivery?.partnerNotifications || []).filter(
+        (notif) => !notif.recipientEmail || notif.recipientEmail === userEmail
+      )
+    : [];
+
+  const allNotifications = [
+    ...customerNotifications,
+    ...deliveryNotifications,
+    ...shopNotifications,
+  ];
+
+  if (!isAuthenticated && allNotifications.length === 0) {
     return (
       <div className="stack-lg">
         <PageHeader
           title="Notifications"
-          subtitle="Sign in to view shop approval updates and Shopkeeper login credentials."
+          subtitle="View out-of-stock product alerts or sign in for Shopkeeper and Delivery Partner approval updates."
         />
         <EmptyState
           icon="🔔"
-          title="Sign in to view your notifications"
-          description="Shopkeeper approval credentials are delivered directly to your account notifications."
+          title="No notifications yet"
+          description="Click Notify Me on any out-of-stock product to track restocks here, or sign in to view approval credentials."
           action={
-            <Link to="/login?redirect=/notifications">
-              <Button>Sign In</Button>
-            </Link>
+            <div className="row-wrap">
+              <Link to="/products">
+                <Button variant="outline">Browse Products</Button>
+              </Link>
+              <Link to="/login?redirect=/notifications">
+                <Button>Sign In</Button>
+              </Link>
+            </div>
           }
         />
       </div>
     );
   }
 
-  const userEmail = customer.email.toLowerCase();
-  const userNotifications = (shopAccess?.notifications || []).filter(
-    (notif) => !notif.recipientEmail || notif.recipientEmail === userEmail
-  );
-
   return (
     <div className="stack-lg">
       <PageHeader
         title="Notifications"
-        subtitle={`Updates and shopkeeper credentials for ${customer.email}`}
+        subtitle={
+          isAuthenticated
+            ? `Out-of-stock alerts and partner credentials for ${customer.email}`
+            : 'Out-of-stock product alerts and notifications'
+        }
       />
 
-      {userNotifications.length > 0 ? (
+      {allNotifications.length > 0 ? (
         <div className="stack-md">
-          {userNotifications.map((notif) => (
-            <Card key={notif.id} title={notif.title} subtitle={`Received on ${notif.createdAt}`}>
-              <div className="stack-md">
-                <Notification
-                  variant="success"
-                  message={notif.message}
-                  onDismiss={() => shopAccess?.dismissNotification(notif.id)}
-                />
+          {allNotifications.map((notif) => {
+            if (notif.type === 'out_of_stock') {
+              return (
+                <Card
+                  key={notif.id}
+                  title={notif.title}
+                  subtitle={`Requested on ${notif.createdAt}`}
+                >
+                  <div className="stack-md">
+                    <Notification
+                      variant="warning"
+                      message={notif.message}
+                      onDismiss={() => dismissCustomerNotification(notif.id)}
+                    />
 
-                {notif.username && notif.password && (
-                  <div className="stack-sm">
-                    <div className="row-between">
-                      <span className="text-muted">Shopkeeper Username</span>
-                      <strong>{notif.username}</strong>
-                    </div>
-                    <div className="row-between">
-                      <span className="text-muted">Shopkeeper Password</span>
-                      <strong>{notif.password}</strong>
-                    </div>
-                    <div className="row-between">
-                      <span className="text-muted">Status</span>
+                    <div className="row-wrap">
+                      <StatusBadge status="out_of_stock">Out of Stock</StatusBadge>
                       <StatusBadge status={notif.read ? 'neutral' : 'active'}>
                         {notif.read ? 'Read' : 'New'}
                       </StatusBadge>
                     </div>
-                  </div>
-                )}
 
-                <div className="row-wrap">
-                  <Link to="/shopkeeper/login">
-                    <Button size="sm">Sign In to Shopkeeper Panel</Button>
-                  </Link>
-                  {!notif.read && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => shopAccess?.markNotificationRead(notif.id)}
-                    >
-                      Mark as Read
-                    </Button>
+                    <div className="row-wrap">
+                      <Link to={`/products/${notif.productId}`}>
+                        <Button size="sm">View Product</Button>
+                      </Link>
+                      {!notif.read && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => markCustomerNotificationRead(notif.id)}
+                        >
+                          Mark as Read
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+              );
+            }
+
+            const isDelivery = notif.type === 'delivery_approval';
+            const loginRoute = isDelivery ? '/delivery/login' : '/shopkeeper/login';
+            const loginLabel = isDelivery
+              ? 'Sign In to Delivery Panel'
+              : 'Sign In to Shopkeeper Panel';
+            const roleTitle = isDelivery ? 'Delivery Partner' : 'Shopkeeper';
+
+            return (
+              <Card
+                key={notif.id}
+                title={notif.title}
+                subtitle={`Received on ${notif.createdAt}`}
+              >
+                <div className="stack-md">
+                  <Notification
+                    variant="success"
+                    message={notif.message}
+                    onDismiss={() =>
+                      isDelivery
+                        ? delivery?.dismissPartnerNotification(notif.id)
+                        : shopAccess?.dismissNotification(notif.id)
+                    }
+                  />
+
+                  {notif.username && notif.password && (
+                    <div className="stack-sm">
+                      <div className="row-between">
+                        <span className="text-muted">{roleTitle} Username</span>
+                        <strong>{notif.username}</strong>
+                      </div>
+                      <div className="row-between">
+                        <span className="text-muted">{roleTitle} Password</span>
+                        <strong>{notif.password}</strong>
+                      </div>
+                      <div className="row-between">
+                        <span className="text-muted">Status</span>
+                        <StatusBadge status={notif.read ? 'neutral' : 'active'}>
+                          {notif.read ? 'Read' : 'New'}
+                        </StatusBadge>
+                      </div>
+                    </div>
                   )}
+
+                  <div className="row-wrap">
+                    <Link to={loginRoute}>
+                      <Button size="sm">{loginLabel}</Button>
+                    </Link>
+                    {!notif.read && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          isDelivery
+                            ? delivery?.markPartnerNotificationRead(notif.id)
+                            : shopAccess?.markNotificationRead(notif.id)
+                        }
+                      >
+                        Mark as Read
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            );
+          })}
         </div>
       ) : (
         <EmptyState
           icon="🔔"
           title="No notifications yet"
-          description="When Admin approves your shop registration, your Shopkeeper username and password will appear here."
+          description="Out-of-stock alerts and Admin approval credentials for Shopkeeper or Delivery Partner will appear here."
           action={
-            <Link to="/register-shop">
-              <Button variant="outline">Register Your Shop</Button>
-            </Link>
+            <div className="row-wrap">
+              <Link to="/register-shop">
+                <Button variant="outline">Register Your Shop</Button>
+              </Link>
+              <Link to="/delivery/register">
+                <Button variant="outline">Register as Delivery Partner</Button>
+              </Link>
+            </div>
           }
         />
       )}

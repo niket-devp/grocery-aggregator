@@ -8,20 +8,37 @@ import PincodeBar from '../components/domain/PincodeBar';
 import { PincodeProvider } from '../context/PincodeContext';
 import { CustomerProvider, useCustomer } from '../context/CustomerContext';
 import { useShopkeeperAccess } from '../context/ShopAccessContext';
+import { useDelivery } from '../context/DeliveryContext';
 import './CustomerLayout.css';
 
 const FOOTER_PORTAL_LINKS = [
   { label: 'Register Your Shop', to: '/register-shop' },
+  { label: 'Register as Delivery Partner', to: '/delivery/register' },
 ];
 
 function CustomerLayoutContent() {
-  const { customer, isAuthenticated, logoutCustomer, cartTotals } = useCustomer();
+  const {
+    customer,
+    isAuthenticated,
+    logoutCustomer,
+    cartTotals,
+    customerNotifications,
+  } = useCustomer();
   const shopAccess = useShopkeeperAccess();
-  const unreadCount = isAuthenticated
+  const delivery = useDelivery();
+  const userEmail = customer.email.toLowerCase();
+  const shopUnreadCount = isAuthenticated
     ? (shopAccess?.notifications || []).filter(
-        (n) => !n.read && (!n.recipientEmail || n.recipientEmail === customer.email.toLowerCase())
+        (n) => !n.read && (!n.recipientEmail || n.recipientEmail === userEmail)
       ).length
     : 0;
+  const deliveryUnreadCount = isAuthenticated
+    ? (delivery?.partnerNotifications || []).filter(
+        (n) => !n.read && (!n.recipientEmail || n.recipientEmail === userEmail)
+      ).length
+    : 0;
+  const customerUnreadCount = customerNotifications.filter((n) => !n.read).length;
+  const unreadCount = shopUnreadCount + deliveryUnreadCount + customerUnreadCount;
 
   return (
     <div className="customer-shell">
@@ -57,13 +74,15 @@ function CustomerLayoutContent() {
                 Cart ({cartTotals.itemCount})
               </Button>
             </Link>
+            {(isAuthenticated || unreadCount > 0) && (
+              <Link to="/notifications">
+                <Button variant="outline" size="sm">
+                  Alerts ({unreadCount})
+                </Button>
+              </Link>
+            )}
             {isAuthenticated ? (
               <>
-                <Link to="/notifications">
-                  <Button variant="outline" size="sm">
-                    Alerts ({unreadCount})
-                  </Button>
-                </Link>
                 <Link to="/profile">
                   <Button variant="secondary" size="sm">
                     {customer.name.split(' ')[0]}
