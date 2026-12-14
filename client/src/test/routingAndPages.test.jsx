@@ -276,8 +276,8 @@ describe('Customer Routes & Screens', () => {
     const nameInput = screen.getByLabelText(/^Name/);
     const usernameInput = screen.getByLabelText(/^Username/);
     const emailInput = screen.getByLabelText(/^Email/);
-    const contactInput = screen.getByLabelText(/^Contact/);
-    const addressInput = screen.getByLabelText(/^Address/);
+    const contactInput = screen.getByLabelText(/^Contact\s*\*?$/);
+    const addressInput = screen.getByLabelText(/^Address\s*\*?$/);
     const photoInput = screen.getByLabelText('Photo');
 
     expect(nameInput).toBeDisabled();
@@ -315,6 +315,70 @@ describe('Customer Routes & Screens', () => {
     await user.click(screen.getByRole('button', { name: 'Save Profile' }));
     expect(screen.getByText('Profile details updated.')).toBeInTheDocument();
     expect(screen.getByLabelText(/^Name/)).toBeDisabled();
+  });
+
+  it('supports adding, setting default, editing, and removing saved addresses on ProfilePage', async () => {
+    const user = userEvent.setup();
+    renderRoute('/profile');
+
+    // Validation when submitting empty address form
+    await user.click(screen.getByRole('button', { name: 'Add Address' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    // Add a full new address
+    await user.type(screen.getByLabelText(/Address Label \(Home \/ Office\)/), 'Parents');
+    await user.type(screen.getByLabelText(/Recipient Name/), 'Meera Sharma');
+    await user.type(screen.getByLabelText(/Contact Number/), '9876501234');
+    await user.type(screen.getByLabelText(/House \/ Street Address/), '45 FC Road');
+    await user.type(screen.getByLabelText(/Landmark \(Optional\)/), 'Near Goodluck Chowk');
+    await user.type(screen.getByLabelText(/^City/), 'Pune');
+    await user.type(screen.getByLabelText(/^State/), 'Maharashtra');
+    await user.type(screen.getByLabelText(/^Pincode/), '411004');
+    await user.click(screen.getByRole('button', { name: 'Add Address' }));
+
+    expect(screen.getByText('Parents')).toBeInTheDocument();
+    expect(screen.getByText(/45 FC Road/)).toBeInTheDocument();
+
+    // Set newly added address as default
+    const setDefaultButtons = screen.getAllByRole('button', { name: 'Set Default' });
+    await user.click(setDefaultButtons[setDefaultButtons.length - 1]);
+    expect(screen.getByText('"Parents" set as default delivery address.')).toBeInTheDocument();
+
+    // Edit an existing saved address via modal
+    const editButtons = screen.getAllByRole('button', { name: 'Edit' });
+    await user.click(editButtons[0]);
+    const editDialog = screen.getByRole('dialog');
+    const editStreetInput = within(editDialog).getByLabelText(/House \/ Street Address/);
+    await user.clear(editStreetInput);
+    await user.type(editStreetInput, '99 JM Road');
+    await user.click(within(editDialog).getByRole('button', { name: 'Save Address' }));
+    expect(screen.getByText(/99 JM Road/)).toBeInTheDocument();
+
+    // Remove all saved addresses and verify EmptyState
+    while (screen.queryAllByRole('button', { name: 'Remove' }).length > 0) {
+      const removeButtons = screen.getAllByRole('button', { name: 'Remove' });
+      await user.click(removeButtons[0]);
+      const confirmDialog = screen.getByRole('dialog');
+      await user.click(within(confirmDialog).getByRole('button', { name: 'Remove' }));
+    }
+    expect(screen.getByText(/No saved addresses/i)).toBeInTheDocument();
+  });
+
+  it('allows selecting a saved address on CheckoutPage', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Offline'));
+
+    renderRoute('/');
+    await user.type(screen.getByLabelText('Delivery Pincode'), '411001');
+    await user.click(screen.getByRole('button', { name: 'Check Pincode' }));
+    expect(await screen.findByText('Organic Baby Spinach')).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Add' })[0]);
+    await user.click(screen.getByRole('button', { name: 'Cart (1)' }));
+    await user.click(screen.getByRole('button', { name: 'Proceed to Checkout' }));
+
+    const savedAddressSelect = screen.getByLabelText(/Select Saved Address/);
+    await user.selectOptions(savedAddressSelect, 'addr-2');
+    expect(screen.getByLabelText(/Street Address/)).toHaveValue('Tower B, MG Road Tech Park');
   });
 
   it('splits orders and delivery partners per shop and captures UPI/banking details on CheckoutPage', async () => {
