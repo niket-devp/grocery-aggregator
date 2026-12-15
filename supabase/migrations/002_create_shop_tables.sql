@@ -1,26 +1,26 @@
 -- ============================================================================
 -- 002_create_shop_tables.sql
--- FreshCart: Shopkeeper Store Management & Verification Documents
+-- FreshCart (Section 5 Schema): Shops and Polymorphic KYC Documents
 -- ============================================================================
 
--- 3. Shop Management
+-- 3. shops
 CREATE TABLE IF NOT EXISTS public.shops (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  owner_user_id UUID NOT NULL UNIQUE REFERENCES public.users(id) ON DELETE CASCADE,
-  shop_name VARCHAR(140) NOT NULL,
-  owner_name VARCHAR(120) NOT NULL,
-  generated_username VARCHAR(60) UNIQUE,
-  email VARCHAR(160) NOT NULL UNIQUE,
-  phone CHAR(10) NOT NULL CHECK (phone ~ '^\d{10}$'),
-  gst_number CHAR(15) NOT NULL UNIQUE,
-  fssai_license VARCHAR(40) NOT NULL DEFAULT '',
+  shop_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL UNIQUE REFERENCES public.users(user_id) ON DELETE CASCADE,
+  shop_name VARCHAR(150) NOT NULL,
+  owner_name VARCHAR(150),
+  email VARCHAR(255),
+  phone VARCHAR(15) NOT NULL CHECK (phone ~ '^\d{10,15}$'),
+  gst_number VARCHAR(20) UNIQUE,
+  fssai_licence VARCHAR(50),
   address TEXT NOT NULL,
-  city VARCHAR(80) NOT NULL,
-  pincode CHAR(6) NOT NULL CHECK (pincode ~ '^\d{6}$'),
-  operating_hours VARCHAR(60) NOT NULL DEFAULT '07:00 AM - 11:00 PM',
-  status public.account_status NOT NULL DEFAULT 'pending',
+  city VARCHAR(100) NOT NULL,
+  pincode VARCHAR(10) NOT NULL CHECK (pincode ~ '^\d{6,10}$'),
+  opening_hours JSONB,
+  status VARCHAR(20) NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'active', 'inactive')),
   is_accepting_orders BOOLEAN NOT NULL DEFAULT TRUE,
-  approved_by UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  approved_by UUID REFERENCES public.users(user_id) ON DELETE SET NULL,
   approved_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -35,18 +35,26 @@ CREATE TRIGGER trg_shops_updated_at
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
 
--- 4. Shop Documents (KYC, Storefront Photo, GST/FSSAI/Trade License Files)
-CREATE TABLE IF NOT EXISTS public.shop_documents (
+-- 4. documents (Polymorphic KYC documents for shops and delivery_partners)
+CREATE TABLE IF NOT EXISTS public.documents (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  shop_id UUID NOT NULL REFERENCES public.shops(id) ON DELETE CASCADE,
-  document_type public.shop_document_type NOT NULL,
+  documentable_id UUID NOT NULL,
+  documentable_type VARCHAR(30) NOT NULL
+    CHECK (documentable_type IN ('shop', 'delivery_partner')),
+  document_type VARCHAR(50) NOT NULL,
+  document_number VARCHAR(100),
   file_name VARCHAR(255) NOT NULL,
   file_url TEXT NOT NULL,
-  verification_status public.approval_status NOT NULL DEFAULT 'pending',
-  rejection_note TEXT NOT NULL DEFAULT '',
+  verification_status VARCHAR(20) NOT NULL DEFAULT 'pending'
+    CHECK (verification_status IN ('pending', 'approved', 'rejected')),
+  rejection_note TEXT,
   uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (shop_id, document_type)
+  verified_at TIMESTAMPTZ,
+  verified_by UUID REFERENCES public.users(user_id) ON DELETE SET NULL,
+  UNIQUE (documentable_id, documentable_type, document_type)
 );
 
-CREATE INDEX IF NOT EXISTS idx_shop_documents_shop_status
-  ON public.shop_documents (shop_id, verification_status);
+CREATE INDEX IF NOT EXISTS idx_documents_owner
+  ON public.documents (documentable_type, documentable_id);
+CREATE INDEX IF NOT EXISTS idx_documents_verification
+  ON public.documents (verification_status);

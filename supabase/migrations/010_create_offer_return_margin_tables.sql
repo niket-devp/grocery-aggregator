@@ -1,21 +1,23 @@
 -- ============================================================================
 -- 010_create_offer_return_margin_tables.sql
--- FreshCart: Offers & Discounts, Returns & Replacements, Platform Margins
+-- FreshCart (Section 5 Schema): Returns/Replacements, Offers/Discounts, Margins
 -- ============================================================================
 
--- 17. Returns and Replacements (Supports both order-level and item-level requests)
+-- 24. returns_replacements
 CREATE TABLE IF NOT EXISTS public.returns_replacements (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id UUID NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
   order_item_id UUID REFERENCES public.order_items(id) ON DELETE CASCADE,
-  customer_id UUID NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
-  request_type public.resolution_type NOT NULL,
-  status public.resolution_status_type NOT NULL DEFAULT 'requested',
-  reason VARCHAR(160) NOT NULL,
-  note TEXT NOT NULL DEFAULT '',
+  customer_id UUID NOT NULL REFERENCES public.users(user_id) ON DELETE RESTRICT,
+  request_type VARCHAR(20) NOT NULL CHECK (request_type IN ('return', 'replace')),
+  status VARCHAR(20) NOT NULL DEFAULT 'requested'
+    CHECK (status IN ('requested', 'approved', 'completed', 'rejected')),
+  reason VARCHAR(255) NOT NULL,
+  note TEXT,
+  refund_amount NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (refund_amount >= 0),
+  restocked BOOLEAN NOT NULL DEFAULT FALSE,
   requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  resolved_at TIMESTAMPTZ,
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  resolved_at TIMESTAMPTZ
 );
 
 CREATE INDEX IF NOT EXISTS idx_returns_replacements_order
@@ -23,49 +25,35 @@ CREATE INDEX IF NOT EXISTS idx_returns_replacements_order
 CREATE INDEX IF NOT EXISTS idx_returns_replacements_customer
   ON public.returns_replacements (customer_id, requested_at DESC);
 
-DROP TRIGGER IF EXISTS trg_returns_replacements_updated_at ON public.returns_replacements;
-CREATE TRIGGER trg_returns_replacements_updated_at
-  BEFORE UPDATE ON public.returns_replacements
-  FOR EACH ROW
-  EXECUTE FUNCTION public.set_updated_at();
-
--- 18. Offers and Discounts
+-- 25. offers_discounts
 CREATE TABLE IF NOT EXISTS public.offers_discounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  code VARCHAR(40) UNIQUE,
-  title VARCHAR(140) NOT NULL,
-  scope public.offer_scope_type NOT NULL DEFAULT 'shop',
-  shop_id UUID REFERENCES public.shops(id) ON DELETE CASCADE,
-  category_id UUID REFERENCES public.categories(id) ON DELETE CASCADE,
-  master_product_id UUID REFERENCES public.master_products(id) ON DELETE CASCADE,
-  discount_type public.discount_kind NOT NULL DEFAULT 'percent',
-  discount_value NUMERIC(8, 2) NOT NULL CHECK (discount_value > 0),
+  code VARCHAR(50) UNIQUE,
+  title VARCHAR(150) NOT NULL,
+  scope VARCHAR(20) NOT NULL CHECK (scope IN ('platform', 'category', 'shop', 'product')),
+  shop_id UUID REFERENCES public.shops(shop_id) ON DELETE CASCADE,
+  category_id UUID REFERENCES public.categories(category_id) ON DELETE CASCADE,
+  master_product_id UUID REFERENCES public.master_products(master_products_id) ON DELETE CASCADE,
+  discount_type VARCHAR(20) NOT NULL CHECK (discount_type IN ('percent', 'flat')),
+  discount_value NUMERIC(10, 2) NOT NULL CHECK (discount_value > 0),
   min_order_amount NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (min_order_amount >= 0),
   starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   ends_at TIMESTAMPTZ NOT NULL,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CHECK (ends_at > starts_at)
 );
 
-CREATE INDEX IF NOT EXISTS idx_offers_discounts_active_window
+CREATE INDEX IF NOT EXISTS idx_offers_discounts_active
   ON public.offers_discounts (is_active, scope, starts_at, ends_at);
 
-DROP TRIGGER IF EXISTS trg_offers_discounts_updated_at ON public.offers_discounts;
-CREATE TRIGGER trg_offers_discounts_updated_at
-  BEFORE UPDATE ON public.offers_discounts
-  FOR EACH ROW
-  EXECUTE FUNCTION public.set_updated_at();
-
--- 19. Platform Commission and Margin Management (Global + Category-Wise Overrides)
+-- 26. margin_configs
 CREATE TABLE IF NOT EXISTS public.margin_configs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  category_id UUID UNIQUE REFERENCES public.categories(id) ON DELETE CASCADE,
-  platform_percent NUMERIC(5, 2) NOT NULL CHECK (platform_percent >= 0),
-  shopkeeper_percent NUMERIC(5, 2) NOT NULL CHECK (shopkeeper_percent >= 0),
-  delivery_percent NUMERIC(5, 2) NOT NULL CHECK (delivery_percent >= 0),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  category_id UUID UNIQUE REFERENCES public.categories(category_id) ON DELETE CASCADE,
+  platform_percent NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (platform_percent BETWEEN 0 AND 100),
+  shopkeeper_percent NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (shopkeeper_percent BETWEEN 0 AND 100),
+  delivery_percent NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (delivery_percent BETWEEN 0 AND 100),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CHECK (platform_percent + shopkeeper_percent + delivery_percent = 100.00)
 );

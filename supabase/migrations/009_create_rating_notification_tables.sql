@@ -1,17 +1,16 @@
 -- ============================================================================
 -- 009_create_rating_notification_tables.sql
--- FreshCart: Verified-Purchase Ratings, Out-of-Stock Notify Subscriptions,
--- and Unified Multi-Role Notifications
+-- FreshCart (Section 5 Schema): Product Ratings, Notifications, Stock Notify Requests
 -- ============================================================================
 
--- 15. Product Ratings and Reviews
+-- 21. product_ratings
 CREATE TABLE IF NOT EXISTS public.product_ratings (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  customer_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  customer_id UUID NOT NULL REFERENCES public.users(user_id) ON DELETE CASCADE,
   order_id UUID NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
-  master_product_id UUID NOT NULL REFERENCES public.master_products(id) ON DELETE CASCADE,
+  master_product_id UUID NOT NULL REFERENCES public.master_products(master_products_id) ON DELETE CASCADE,
   rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
-  comment TEXT NOT NULL DEFAULT '',
+  comment TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (customer_id, master_product_id)
@@ -26,8 +25,7 @@ CREATE TRIGGER trg_product_ratings_updated_at
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
 
--- Enforce that only customers with a delivered (or return/replace) order containing
--- master_product_id can submit or update a rating for that product.
+-- Enforce verified delivered purchase before saving a rating
 CREATE OR REPLACE FUNCTION public.validate_verified_purchase_rating()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -68,27 +66,12 @@ CREATE TRIGGER trg_validate_verified_purchase_rating
   FOR EACH ROW
   EXECUTE FUNCTION public.validate_verified_purchase_rating();
 
--- 16A. Customer Out-of-Stock Restock Subscriptions ("Notify Me")
-CREATE TABLE IF NOT EXISTS public.stock_notify_requests (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  customer_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  shop_product_id UUID NOT NULL REFERENCES public.shop_products(id) ON DELETE CASCADE,
-  pincode CHAR(6) NOT NULL CHECK (pincode ~ '^\d{6}$'),
-  is_notified BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (customer_id, shop_product_id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_stock_notify_requests_pending
-  ON public.stock_notify_requests (shop_product_id, is_notified);
-
--- 16B. Notifications (Admin alerts, credentials, out-of-stock & order updates)
+-- 22. notifications
 CREATE TABLE IF NOT EXISTS public.notifications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  recipient_user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  recipient_role public.user_role NOT NULL,
-  type VARCHAR(40) NOT NULL,
-  title VARCHAR(160) NOT NULL,
+  recipient_user_id UUID NOT NULL REFERENCES public.users(user_id) ON DELETE CASCADE,
+  type VARCHAR(50) NOT NULL,
+  title VARCHAR(200) NOT NULL,
   message TEXT NOT NULL,
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
   is_read BOOLEAN NOT NULL DEFAULT FALSE,
@@ -97,3 +80,17 @@ CREATE TABLE IF NOT EXISTS public.notifications (
 
 CREATE INDEX IF NOT EXISTS idx_notifications_recipient_unread
   ON public.notifications (recipient_user_id, is_read, created_at DESC);
+
+-- 23. stock_notify_requests
+CREATE TABLE IF NOT EXISTS public.stock_notify_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  customer_id UUID NOT NULL REFERENCES public.users(user_id) ON DELETE CASCADE,
+  shop_product_id UUID NOT NULL REFERENCES public.shop_products(shop_products_id) ON DELETE CASCADE,
+  pincode VARCHAR(10) NOT NULL CHECK (pincode ~ '^\d{6,10}$'),
+  is_notified BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (customer_id, shop_product_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_stock_notify_requests_pending
+  ON public.stock_notify_requests (shop_product_id, is_notified);

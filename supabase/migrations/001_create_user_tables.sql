@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 001_create_user_tables.sql
--- FreshCart: Extensions, Shared Enums, Trigger Helpers, Users, Saved Addresses
--- Linked cleanly to Supabase Auth (auth.users); zero plain-text passwords stored.
+-- FreshCart (Section 5 Schema): Extensions, Helper Functions, Users, Customer Addresses
+-- Linked to Supabase Auth (auth.users); zero plain-text passwords stored.
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -17,118 +17,26 @@ BEGIN
 END;
 $$;
 
--- Shared ENUM types
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'user_role') THEN
-    CREATE TYPE public.user_role AS ENUM ('customer', 'admin', 'shopkeeper', 'delivery_partner');
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'account_status') THEN
-    CREATE TYPE public.account_status AS ENUM ('pending', 'active', 'inactive');
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'rider_availability') THEN
-    CREATE TYPE public.rider_availability AS ENUM ('available', 'offline');
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'pincode_access_type') THEN
-    CREATE TYPE public.pincode_access_type AS ENUM ('allowed', 'restricted');
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'approval_status') THEN
-    CREATE TYPE public.approval_status AS ENUM ('pending', 'approved', 'rejected');
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'unit_measure') THEN
-    CREATE TYPE public.unit_measure AS ENUM ('g', 'kg', 'ml', 'L', 'pcs', 'pack', 'dozen');
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'shop_document_type') THEN
-    CREATE TYPE public.shop_document_type AS ENUM (
-      'store_photo',
-      'gst_certificate',
-      'fssai_license',
-      'trade_license',
-      'owner_id'
-    );
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'order_status') THEN
-    CREATE TYPE public.order_status AS ENUM (
-      'placed',
-      'accepted',
-      'packed',
-      'picked_up',
-      'out_for_delivery',
-      'delivered',
-      'rejected',
-      'return_requested',
-      'return_approved',
-      'returned',
-      'replace_requested',
-      'replace_approved',
-      'replaced'
-    );
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'payment_method_type') THEN
-    CREATE TYPE public.payment_method_type AS ENUM (
-      'Cash on Delivery',
-      'UPI',
-      'Card',
-      'Net Banking'
-    );
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'payment_status_type') THEN
-    CREATE TYPE public.payment_status_type AS ENUM (
-      'pending',
-      'authorized',
-      'paid',
-      'failed',
-      'refunded'
-    );
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'assignment_status_type') THEN
-    CREATE TYPE public.assignment_status_type AS ENUM (
-      'assigned',
-      'picked_up',
-      'out_for_delivery',
-      'completed',
-      'cancelled'
-    );
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'resolution_type') THEN
-    CREATE TYPE public.resolution_type AS ENUM ('return', 'replace');
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'resolution_status_type') THEN
-    CREATE TYPE public.resolution_status_type AS ENUM (
-      'requested',
-      'approved',
-      'completed',
-      'rejected'
-    );
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'offer_scope_type') THEN
-    CREATE TYPE public.offer_scope_type AS ENUM ('platform', 'category', 'shop', 'product');
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'discount_kind') THEN
-    CREATE TYPE public.discount_kind AS ENUM ('percent', 'flat');
-  END IF;
-END
-$$;
-
--- 1. User Management (Profile linked 1:1 with Supabase auth.users)
+-- 1. users (Profile linked 1:1 to Supabase auth.users)
 CREATE TABLE IF NOT EXISTS public.users (
-  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  role public.user_role NOT NULL DEFAULT 'customer',
-  full_name VARCHAR(120) NOT NULL,
-  username VARCHAR(60) NOT NULL UNIQUE,
-  email VARCHAR(160) NOT NULL UNIQUE,
-  phone CHAR(10) NOT NULL CHECK (phone ~ '^\d{10}$'),
+  user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  username VARCHAR(60) UNIQUE,
+  fullname VARCHAR(150) NOT NULL,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  phone VARCHAR(15) UNIQUE NOT NULL CHECK (phone ~ '^\d{10,15}$'),
   address TEXT NOT NULL DEFAULT '',
-  photo_url TEXT NOT NULL DEFAULT '',
-  default_pincode CHAR(6) CHECK (default_pincode IS NULL OR default_pincode ~ '^\d{6}$'),
-  notifications_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  photo TEXT,
+  notification_status BOOLEAN NOT NULL DEFAULT TRUE,
+  role VARCHAR(30) NOT NULL DEFAULT 'customer'
+    CHECK (role IN ('customer', 'shopkeeper', 'admin', 'delivery_partner')),
+  pincode VARCHAR(10) CHECK (pincode IS NULL OR pincode ~ '^\d{6,10}$'),
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_role ON public.users (role);
-CREATE INDEX IF NOT EXISTS idx_users_default_pincode ON public.users (default_pincode);
+CREATE INDEX IF NOT EXISTS idx_users_pincode ON public.users (pincode);
 
 DROP TRIGGER IF EXISTS trg_users_updated_at ON public.users;
 CREATE TRIGGER trg_users_updated_at
@@ -136,32 +44,92 @@ CREATE TRIGGER trg_users_updated_at
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
 
--- 2. User Addresses (Customer Saved Addresses)
+-- Auto-sync new Supabase Auth signups into public.users when metadata is provided
+CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_role VARCHAR(30);
+  v_phone VARCHAR(15);
+  v_username VARCHAR(60);
+BEGIN
+  v_role := COALESCE(NULLIF(NEW.raw_user_meta_data->>'role', ''), 'customer');
+  IF v_role NOT IN ('customer', 'shopkeeper', 'admin', 'delivery_partner') THEN
+    v_role := 'customer';
+  END IF;
+
+  v_phone := REGEXP_REPLACE(COALESCE(NEW.raw_user_meta_data->>'phone', ''), '\D', '', 'g');
+  IF LENGTH(v_phone) < 10 THEN
+    v_phone := LPAD(SUBSTRING(REPLACE(NEW.id::TEXT, '-', ''), 1, 10), 10, '9');
+  END IF;
+
+  v_username := COALESCE(
+    NULLIF(NEW.raw_user_meta_data->>'username', ''),
+    SPLIT_PART(COALESCE(NEW.email, 'user'), '@', 1) || '_' || SUBSTRING(NEW.id::TEXT, 1, 6)
+  );
+
+  INSERT INTO public.users (
+    user_id,
+    username,
+    fullname,
+    email,
+    phone,
+    address,
+    role,
+    pincode
+  )
+  VALUES (
+    NEW.id,
+    v_username,
+    COALESCE(NULLIF(NEW.raw_user_meta_data->>'fullname', ''), SPLIT_PART(COALESCE(NEW.email, 'FreshCart User'), '@', 1)),
+    COALESCE(NEW.email, NEW.id::TEXT || '@freshcart.local'),
+    v_phone,
+    COALESCE(NEW.raw_user_meta_data->>'address', ''),
+    v_role,
+    NULLIF(NEW.raw_user_meta_data->>'pincode', '')
+  )
+  ON CONFLICT (user_id) DO NOTHING;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_on_auth_user_created ON auth.users;
+CREATE TRIGGER trg_on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_new_auth_user();
+
+-- 2. customer_addresses
 CREATE TABLE IF NOT EXISTS public.customer_addresses (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  label VARCHAR(50) NOT NULL,
-  full_name VARCHAR(120) NOT NULL,
-  phone CHAR(10) NOT NULL CHECK (phone ~ '^\d{10}$'),
+  customer_addresses_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.users(user_id) ON DELETE CASCADE,
+  label VARCHAR(20) NOT NULL CHECK (label IN ('Home', 'Office', 'Other')),
+  full_name VARCHAR(150) NOT NULL,
+  phone VARCHAR(15) NOT NULL CHECK (phone ~ '^\d{10,15}$'),
   street TEXT NOT NULL,
-  landmark VARCHAR(160) NOT NULL DEFAULT '',
-  city VARCHAR(80) NOT NULL,
-  state VARCHAR(80) NOT NULL,
-  pincode CHAR(6) NOT NULL CHECK (pincode ~ '^\d{6}$'),
-  latitude NUMERIC(9, 6),
-  longitude NUMERIC(9, 6),
+  landmark VARCHAR(150),
+  city VARCHAR(100) NOT NULL,
+  state VARCHAR(100) NOT NULL,
+  pincode VARCHAR(10) NOT NULL CHECK (pincode ~ '^\d{6,10}$'),
+  latitude NUMERIC(10, 7),
+  longitude NUMERIC(10, 7),
   is_default BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Guarantee at most one default address per customer
 CREATE UNIQUE INDEX IF NOT EXISTS uq_customer_default_address
   ON public.customer_addresses (user_id)
   WHERE is_default = TRUE;
 
-CREATE INDEX IF NOT EXISTS idx_customer_addresses_user ON public.customer_addresses (user_id);
-CREATE INDEX IF NOT EXISTS idx_customer_addresses_pincode ON public.customer_addresses (pincode);
+CREATE INDEX IF NOT EXISTS idx_customer_addresses_user
+  ON public.customer_addresses (user_id);
+CREATE INDEX IF NOT EXISTS idx_customer_addresses_pincode
+  ON public.customer_addresses (pincode);
 
 DROP TRIGGER IF EXISTS trg_customer_addresses_updated_at ON public.customer_addresses;
 CREATE TRIGGER trg_customer_addresses_updated_at

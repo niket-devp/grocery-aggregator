@@ -1,49 +1,57 @@
 -- ============================================================================
 -- 006_create_order_tables.sql
--- FreshCart: Checkout Batches, Shop-Split Orders, Order Items,
--- Status History Audit Trigger, and Atomic Order Acceptance Function
+-- FreshCart (Section 5 Schema): Orders, Shop Orders, Order Items,
+-- Order Status History (8-step + return/replace), and Safe Stock Deduction
 -- ============================================================================
 
--- 9A. Checkout Batches (Groups shop-split orders placed in a single checkout)
-CREATE TABLE IF NOT EXISTS public.checkout_batches (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  customer_id UUID NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
-  address_snapshot JSONB NOT NULL,
-  pincode CHAR(6) NOT NULL CHECK (pincode ~ '^\d{6}$'),
-  grand_total NUMERIC(10, 2) NOT NULL CHECK (grand_total >= 0),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_checkout_batches_customer
-  ON public.checkout_batches (customer_id, created_at DESC);
-
--- 9B. Orders (One order record per shop to preserve shop-wise breakdown)
+-- 15. orders (Customer order record with invoice, tax, and margin metadata)
 CREATE TABLE IF NOT EXISTS public.orders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  order_code VARCHAR(24) NOT NULL UNIQUE,
-  checkout_batch_id UUID REFERENCES public.checkout_batches(id) ON DELETE SET NULL,
-  customer_id UUID NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
-  shop_id UUID NOT NULL REFERENCES public.shops(id) ON DELETE RESTRICT,
-  status public.order_status NOT NULL DEFAULT 'placed',
-  stock_deducted BOOLEAN NOT NULL DEFAULT FALSE,
-  rejection_reason TEXT NOT NULL DEFAULT '',
-  delivery_instructions TEXT NOT NULL DEFAULT '',
-  subtotal NUMERIC(10, 2) NOT NULL CHECK (subtotal >= 0),
+  order_code VARCHAR(50) NOT NULL UNIQUE,
+  invoice_number VARCHAR(50) UNIQUE,
+  customer_id UUID NOT NULL REFERENCES public.users(user_id) ON DELETE RESTRICT,
+  shop_id UUID NOT NULL REFERENCES public.shops(shop_id) ON DELETE RESTRICT,
+  address_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+  pincode VARCHAR(10),
+  expected_delivery_at TIMESTAMPTZ,
+  status VARCHAR(30) NOT NULL DEFAULT 'placed'
+    CHECK (status IN (
+      'placed',
+      'accepted',
+      'preparing',
+      'ready_for_pickup',
+      'assigned',
+      'packed',
+      'picked_up',
+      'out_for_delivery',
+      'delivered',
+      'cancelled',
+      'rejected',
+      'return_requested',
+      'return_approved',
+      'returned',
+      'replace_requested',
+      'replace_approved',
+      'replaced'
+    )),
+  rejection_reason TEXT,
+  delivery_instructions TEXT,
+  subtotal NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (subtotal >= 0),
   discount_total NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (discount_total >= 0),
+  tax_amount NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
   delivery_fee NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (delivery_fee >= 0),
-  total_amount NUMERIC(10, 2) NOT NULL CHECK (total_amount >= 0),
+  total_amount NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
   platform_margin_amount NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (platform_margin_amount >= 0),
   shopkeeper_payout_amount NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (shopkeeper_payout_amount >= 0),
   delivery_payout_amount NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (delivery_payout_amount >= 0),
+  settlement_status VARCHAR(20) NOT NULL DEFAULT 'pending'
+    CHECK (settlement_status IN ('pending', 'paid')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_orders_customer_created
-  ON public.orders (customer_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_orders_shop_status_created
-  ON public.orders (shop_id, status, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_orders_batch ON public.orders (checkout_batch_id);
+CREATE INDEX IF NOT EXISTS idx_orders_customer_created ON public.orders (customer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_shop_status ON public.orders (shop_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON public.orders (status);
 
 DROP TRIGGER IF EXISTS trg_orders_updated_at ON public.orders;
@@ -52,37 +60,83 @@ CREATE TRIGGER trg_orders_updated_at
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
 
--- 10. Order Items
+-- 10. shop_orders (Per-shop breakdown linked to parent order)
+CREATE TABLE IF NOT EXISTS public.shop_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id UUID NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+  shop_id UUID NOT NULL REFERENCES public.shops(shop_id) ON DELETE RESTRICT,
+  status VARCHAR(30) NOT NULL DEFAULT 'placed'
+    CHECK (status IN (
+      'placed',
+      'accepted',
+      'preparing',
+      'ready_for_pickup',
+      'assigned',
+      'packed',
+      'picked_up',
+      'out_for_delivery',
+      'delivered',
+      'cancelled',
+      'rejected',
+      'return_requested',
+      'return_approved',
+      'returned',
+      'replace_requested',
+      'replace_approved',
+      'replaced'
+    )),
+  stock_deducted BOOLEAN NOT NULL DEFAULT FALSE,
+  subtotal NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (subtotal >= 0),
+  discount_total NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (discount_total >= 0),
+  tax_amount NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
+  total_amount NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (order_id, shop_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_shop_orders_shop_status ON public.shop_orders (shop_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shop_orders_order ON public.shop_orders (order_id);
+
+DROP TRIGGER IF EXISTS trg_shop_orders_updated_at ON public.shop_orders;
+CREATE TRIGGER trg_shop_orders_updated_at
+  BEFORE UPDATE ON public.shop_orders
+  FOR EACH ROW
+  EXECUTE FUNCTION public.set_updated_at();
+
+-- 16. order_items
 CREATE TABLE IF NOT EXISTS public.order_items (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id UUID NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
-  shop_product_id UUID NOT NULL REFERENCES public.shop_products(id) ON DELETE RESTRICT,
-  master_product_id UUID NOT NULL REFERENCES public.master_products(id) ON DELETE RESTRICT,
+  shop_order_id UUID REFERENCES public.shop_orders(id) ON DELETE CASCADE,
+  shop_product_id UUID REFERENCES public.shop_products(shop_products_id) ON DELETE SET NULL,
+  master_product_id UUID REFERENCES public.master_products(master_products_id) ON DELETE RESTRICT,
   product_name_snapshot VARCHAR(160) NOT NULL,
   unit_snapshot VARCHAR(40) NOT NULL,
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   unit_price NUMERIC(10, 2) NOT NULL CHECK (unit_price >= 0),
   mrp_snapshot NUMERIC(10, 2) NOT NULL CHECK (mrp_snapshot >= 0),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  stock_deducted BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON public.order_items (order_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_shop_order ON public.order_items (shop_order_id);
 CREATE INDEX IF NOT EXISTS idx_order_items_master_product ON public.order_items (master_product_id);
 
--- 14. Order Tracking and Status History
+-- 20. order_status_history
 CREATE TABLE IF NOT EXISTS public.order_status_history (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id UUID NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
-  status public.order_status NOT NULL,
-  changed_by_user_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
-  note TEXT NOT NULL DEFAULT '',
+  shop_order_id UUID REFERENCES public.shop_orders(id) ON DELETE CASCADE,
+  status VARCHAR(30) NOT NULL,
+  changed_by_user_id UUID REFERENCES public.users(user_id) ON DELETE SET NULL,
+  note TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_order_status_history_order
   ON public.order_status_history (order_id, created_at ASC);
 
--- Automatically append timeline entries whenever an order is created or changes status
 CREATE OR REPLACE FUNCTION public.log_order_status_change()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -98,7 +152,7 @@ BEGIN
       auth.uid(),
       CASE
         WHEN TG_OP = 'INSERT' THEN 'Order placed'
-        ELSE COALESCE(NULLIF(NEW.rejection_reason, ''), 'Status updated to ' || NEW.status::TEXT)
+        ELSE COALESCE(NULLIF(NEW.rejection_reason, ''), 'Status updated to ' || NEW.status)
       END
     );
   END IF;
@@ -112,59 +166,71 @@ CREATE TRIGGER trg_log_order_status_change
   FOR EACH ROW
   EXECUTE FUNCTION public.log_order_status_change();
 
--- Atomic shopkeeper order acceptance preventing double deduction or negative inventory
-CREATE OR REPLACE FUNCTION public.accept_shop_order(p_order_id UUID)
-RETURNS public.orders
+-- Atomic shopkeeper order acceptance preventing double deduction or negative stock
+CREATE OR REPLACE FUNCTION public.accept_shop_order(p_shop_order_id UUID)
+RETURNS public.shop_orders
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_order public.orders%ROWTYPE;
+  v_shop_order public.shop_orders%ROWTYPE;
   v_item RECORD;
-  v_updated_rows INTEGER;
+  v_rows INTEGER;
 BEGIN
-  SELECT * INTO v_order
-  FROM public.orders
-  WHERE id = p_order_id
+  SELECT * INTO v_shop_order
+  FROM public.shop_orders
+  WHERE id = p_shop_order_id
   FOR UPDATE;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Order % not found', p_order_id;
+    RAISE EXCEPTION 'Shop order % not found', p_shop_order_id;
   END IF;
 
-  IF v_order.status <> 'placed' OR v_order.stock_deducted = TRUE THEN
-    RAISE EXCEPTION 'Order % has already been processed (status: %)', v_order.order_code, v_order.status;
+  IF v_shop_order.status <> 'placed' OR v_shop_order.stock_deducted = TRUE THEN
+    RAISE EXCEPTION 'Shop order % is already processed (status: %)',
+      v_shop_order.id, v_shop_order.status;
   END IF;
 
   FOR v_item IN
-    SELECT oi.shop_product_id, oi.product_name_snapshot, oi.quantity
+    SELECT oi.id, oi.shop_product_id, oi.product_name_snapshot, oi.quantity
     FROM public.order_items oi
-    WHERE oi.order_id = p_order_id
+    WHERE (oi.shop_order_id = p_shop_order_id OR oi.order_id = v_shop_order.order_id)
+      AND oi.stock_deducted = FALSE
     ORDER BY oi.shop_product_id
   LOOP
     UPDATE public.shop_products
     SET stock = stock - v_item.quantity,
         reserved_stock = reserved_stock + v_item.quantity,
         updated_at = NOW()
-    WHERE id = v_item.shop_product_id
+    WHERE shop_products_id = v_item.shop_product_id
       AND stock >= v_item.quantity;
 
-    GET DIAGNOSTICS v_updated_rows = ROW_COUNT;
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
 
-    IF v_updated_rows = 0 THEN
-      RAISE EXCEPTION 'Insufficient stock for % (requested qty: %)',
+    IF v_rows = 0 THEN
+      RAISE EXCEPTION 'Insufficient stock for % (required: %)',
         v_item.product_name_snapshot, v_item.quantity;
     END IF;
+
+    UPDATE public.order_items
+    SET stock_deducted = TRUE
+    WHERE id = v_item.id;
   END LOOP;
 
-  UPDATE public.orders
+  UPDATE public.shop_orders
   SET status = 'accepted',
       stock_deducted = TRUE,
       updated_at = NOW()
-  WHERE id = p_order_id
-  RETURNING * INTO v_order;
+  WHERE id = p_shop_order_id
+  RETURNING * INTO v_shop_order;
 
-  RETURN v_order;
+  UPDATE public.orders
+  SET status = 'accepted',
+      updated_at = NOW()
+  WHERE id = v_shop_order.order_id
+    AND status = 'placed';
+
+  RETURN v_shop_order;
 END;
 $$;
