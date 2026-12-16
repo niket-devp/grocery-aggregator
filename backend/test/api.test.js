@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { PassThrough } from 'node:stream';
 import { createApp } from '../src/app.js';
+import { calculateTotalsFromLines } from '../src/services/customer.service.js';
+import {
+  validateUploadDeletePayload,
+  validateUploadPayload,
+} from '../src/validators/upload.validator.js';
 
 function invokeApp(app, { method = 'GET', url = '/', headers = {}, body = null } = {}) {
   return new Promise((resolve, reject) => {
@@ -77,10 +82,12 @@ test('Protected role endpoints enforce Bearer token auth (401)', async () => {
     '/api/admin/shopkeepers',
     '/api/shopkeeper/orders',
     '/api/delivery/assignments',
+    '/api/uploads',
   ];
 
   for (const endpoint of protectedEndpoints) {
-    const res = await invokeApp(app, { url: endpoint });
+    const method = endpoint === '/api/uploads' ? 'POST' : 'GET';
+    const res = await invokeApp(app, { method, url: endpoint });
     assert.equal(res.status, 401, `Expected 401 for ${endpoint}`);
     assert.equal(res.body.success, false);
     assert.equal(res.body.error.code, 'UNAUTHORIZED');
@@ -130,4 +137,32 @@ test('Unknown API routes return standardized 404 envelope', async () => {
   assert.equal(res.status, 404);
   assert.equal(res.body.success, false);
   assert.equal(res.body.error.code, 'ROUTE_NOT_FOUND');
+});
+
+test('Cart totals calculation and upload payload validator enforce business rules', () => {
+  const totals = calculateTotalsFromLines([
+    { quantity: 2, unitPrice: 120, mrp: 150 },
+    { quantity: 1, unitPrice: 60, mrp: 60 },
+  ]);
+  assert.equal(totals.itemCount, 3);
+  assert.equal(totals.subtotal, 300);
+  assert.equal(totals.discount, 60);
+  assert.equal(totals.taxAmount, 15);
+  assert.equal(totals.deliveryFee, 25);
+  assert.equal(totals.total, 340);
+
+  assert.match(
+    validateUploadPayload({ fileName: 'pic.jpg', contentType: 'text/plain', base64Data: 'abc' }),
+    /contentType must be one of/
+  );
+  assert.equal(
+    validateUploadPayload({
+      folder: 'products',
+      fileName: 'pic.png',
+      contentType: 'image/png',
+      base64Data: Buffer.from('hello').toString('base64'),
+    }),
+    null
+  );
+  assert.match(validateUploadDeletePayload({}), /path is required/);
 });
