@@ -1,0 +1,87 @@
+import { unwrapSupabase } from '../utils/dbHelper.js';
+
+export async function listDeliveryPartners(supabase, statusFilter = '') {
+  let query = supabase
+    .from('delivery_partners')
+    .select('*, users!delivery_partners_user_id_fkey(fullname, email, phone, address)')
+    .order('created_at', { ascending: false });
+  if (statusFilter) query = query.eq('status', statusFilter);
+  return unwrapSupabase(await query);
+}
+
+export async function findPartnerByUserId(supabase, userId) {
+  const { data } = await supabase
+    .from('delivery_partners')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle();
+  return data || null;
+}
+
+export async function findAvailablePartnerInZone(supabase, pincode) {
+  const { data } = await supabase
+    .from('delivery_partners')
+    .select('*')
+    .eq('pincode', pincode)
+    .eq('status', 'active')
+    .eq('availability', 'available')
+    .order('rating', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data || null;
+}
+
+export async function insertDeliveryPartner(supabase, payload) {
+  return unwrapSupabase(
+    await supabase.from('delivery_partners').insert(payload).select().single()
+  );
+}
+
+export async function updateDeliveryPartnerById(supabase, partnerId, updates) {
+  return unwrapSupabase(
+    await supabase
+      .from('delivery_partners')
+      .update(updates)
+      .eq('id', partnerId)
+      .select()
+      .single(),
+    'Delivery partner not found.'
+  );
+}
+
+export async function insertDeliveryAssignment(supabase, payload) {
+  return unwrapSupabase(
+    await supabase.from('delivery_assignments').insert(payload).select().single()
+  );
+}
+
+export async function listAssignmentsForPartner(supabase, partnerId) {
+  return unwrapSupabase(
+    await supabase
+      .from('delivery_assignments')
+      .select('*, orders(id, order_code, address_snapshot, total_amount, status, users!orders_customer_id_fkey(fullname, phone), shops(shop_name, address, phone, pincode), payments(payment_method, payment_status))')
+      .eq('delivery_partner_id', partnerId)
+      .order('created_at', { ascending: false })
+  );
+}
+
+export async function findAssignmentById(supabase, assignmentId, partnerId = null) {
+  let query = supabase
+    .from('delivery_assignments')
+    .select('*, orders(id, order_code, shop_id, total_amount, payments(id, payment_method))')
+    .eq('id', assignmentId);
+  if (partnerId) query = query.eq('delivery_partner_id', partnerId);
+  return unwrapSupabase(await query.single(), 'Delivery assignment not found.');
+}
+
+export async function updateAssignmentById(supabase, assignmentId, updates) {
+  return unwrapSupabase(
+    await supabase
+      .from('delivery_assignments')
+      .update(updates)
+      .eq('id', assignmentId)
+      .select()
+      .single(),
+    'Delivery assignment not found.'
+  );
+}
