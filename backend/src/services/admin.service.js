@@ -49,10 +49,10 @@ export async function getDocuments(supabaseAdmin, filters) {
   return shopRepo.listDocuments(supabaseAdmin, filters);
 }
 
-export async function verifyDocument(supabaseAdmin, adminId, docId, { verificationStatus, rejectionNote = '' }) {
+export async function verifyDocument(supabaseAdmin, adminId, docId, body) {
   return shopRepo.updateDocumentVerification(supabaseAdmin, docId, {
-    verification_status: verificationStatus,
-    rejection_note: rejectionNote,
+    verification_status: body.status || body.verificationStatus,
+    rejection_note: body.rejectionNote || '',
     verified_by: adminId,
     verified_at: new Date().toISOString(),
   });
