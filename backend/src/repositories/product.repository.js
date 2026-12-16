@@ -19,8 +19,36 @@ export async function listMasterProducts(supabase) {
   );
 }
 
+export async function findMasterProductByName(supabase, name) {
+  const { data } = await supabase
+    .from('master_products')
+    .select('*')
+    .ilike('name', String(name || '').trim())
+    .maybeSingle();
+  return data || null;
+}
+
 export async function insertMasterProduct(supabase, payload) {
   return unwrapSupabase(await supabase.from('master_products').insert(payload).select().single());
+}
+
+export async function incrementShopProductStock(supabase, shopProductId, delta) {
+  const { data: current, error } = await supabase
+    .from('shop_products')
+    .select('shop_products_id, stock')
+    .eq('shop_products_id', shopProductId)
+    .single();
+  if (error || !current) return null;
+
+  const nextStock = Math.max(0, Number(current.stock || 0) + Number(delta || 0));
+  return unwrapSupabase(
+    await supabase
+      .from('shop_products')
+      .update({ stock: nextStock })
+      .eq('shop_products_id', shopProductId)
+      .select()
+      .single()
+  );
 }
 
 export async function updateMasterProduct(supabase, productId, updates) {

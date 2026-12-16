@@ -100,6 +100,17 @@ export async function listReturnsForShop(supabase, shopId) {
   );
 }
 
+export async function findReturnById(supabase, id) {
+  return unwrapSupabase(
+    await supabase
+      .from('returns_replacements')
+      .select('*, orders(id, shop_id, order_items(id, shop_product_id, quantity))')
+      .eq('id', id)
+      .single(),
+    'Return request not found.'
+  );
+}
+
 export async function updateReturnReplacement(supabase, id, updates) {
   return unwrapSupabase(
     await supabase.from('returns_replacements').update(updates).eq('id', id).select().single(),

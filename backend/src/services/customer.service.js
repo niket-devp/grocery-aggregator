@@ -156,6 +156,7 @@ export async function getCartSummary(supabaseAdmin, customerId) {
       shopId: sp.shop_id,
       shopName: sp.shops?.shop_name || 'Partner Store',
       masterProductId: sp.master_products_id,
+      categoryId: sp.master_products?.category_id || null,
       name: sp.master_products?.name || 'Product',
       unit: sp.quantity,
       quantity: row.quantity,
@@ -190,11 +191,24 @@ export async function addCartItem(supabaseAdmin, customerId, shopProductId, quan
 }
 
 export async function updateCartItem(supabaseAdmin, customerId, cartItemId, quantity) {
-  if (Number(quantity) <= 0) {
+  const qty = Number(quantity);
+  if (qty <= 0) {
     await cartRepo.deleteCartItem(supabaseAdmin, cartItemId, customerId);
     return { removed: true };
   }
-  return cartRepo.updateCartItemQty(supabaseAdmin, cartItemId, customerId, Number(quantity));
+  if (!Number.isInteger(qty)) {
+    throw new AppError('Quantity must be a positive integer.', 400, 'VALIDATION_ERROR');
+  }
+  const existing = await cartRepo.findCartItemById(supabaseAdmin, cartItemId, customerId);
+  const availableStock = Number(existing.shop_products?.stock || 0);
+  if (availableStock < qty) {
+    throw new AppError(
+      `Only ${availableStock} units available in stock at ${existing.shop_products?.shops?.shop_name || 'shop'}.`,
+      409,
+      'INSUFFICIENT_STOCK'
+    );
+  }
+  return cartRepo.updateCartItemQty(supabaseAdmin, cartItemId, customerId, qty);
 }
 
 export async function validateOffer(supabaseAdmin, code, subtotal) {
@@ -253,19 +267,50 @@ export async function placeCheckoutOrder(supabaseAdmin, customerId, body) {
     byShop.get(line.shopId).push(line);
   });
 
-  const margins = await financeRepo.findMarginForCategory(supabaseAdmin, null);
+  const marginCache = new Map();
+  const resolveMargin = async (categoryId) => {
+    const cacheKey = categoryId || '__default__';
+    if (!marginCache.has(cacheKey)) {
+      marginCache.set(cacheKey, await financeRepo.findMarginForCategory(supabaseAdmin, categoryId || null));
+    }
+    return marginCache.get(cacheKey);
+  };
+
   const createdOrders = [];
   const expectedDelivery = new Date(Date.now() + 25 * 60 * 1000).toISOString();
+  const shopEntries = Array.from(byShop.entries());
+  const grandSubtotal = cartSummary.totals.subtotal || 1;
+  let remainingCoupon = roundCurrency(Math.min(couponDiscount, cartSummary.totals.total));
 
-  for (const [shopId, lines] of byShop.entries()) {
+  for (let index = 0; index < shopEntries.length; index += 1) {
+    const [shopId, lines] = shopEntries[index];
     const shopTotals = calculateTotalsFromLines(lines);
-    const platformMargin = roundCurrency(
-      (shopTotals.subtotal * Number(margins.platform_percent)) / 100
+
+    const isLast = index === shopEntries.length - 1;
+    const shopCouponShare =
+      remainingCoupon <= 0
+        ? 0
+        : isLast
+          ? remainingCoupon
+          : roundCurrency((remainingCoupon * shopTotals.subtotal) / grandSubtotal);
+    remainingCoupon = roundCurrency(Math.max(0, remainingCoupon - shopCouponShare));
+
+    const effectiveDiscountTotal = roundCurrency(shopTotals.discount + shopCouponShare);
+    const effectiveTotalAmount = roundCurrency(Math.max(1, shopTotals.total - shopCouponShare));
+
+    let platformMargin = 0;
+    let deliveryMargin = 0;
+    for (const line of lines) {
+      const margin = await resolveMargin(line.categoryId);
+      const lineTotal = roundCurrency(line.unitPrice * line.quantity);
+      platformMargin += (lineTotal * Number(margin.platform_percent)) / 100;
+      deliveryMargin += (lineTotal * Number(margin.delivery_percent)) / 100;
+    }
+    platformMargin = roundCurrency(platformMargin);
+    deliveryMargin = roundCurrency(deliveryMargin);
+    const shopkeeperPayout = roundCurrency(
+      Math.max(0, shopTotals.subtotal - platformMargin - deliveryMargin)
     );
-    const deliveryMargin = roundCurrency(
-      (shopTotals.subtotal * Number(margins.delivery_percent)) / 100
-    );
-    const shopkeeperPayout = roundCurrency(shopTotals.subtotal - platformMargin - deliveryMargin);
     const codeSuffix = `${Date.now().toString().slice(-4)}${Math.floor(Math.random() * 90 + 10)}`;
 
     const order = await orderRepo.insertOrder(supabaseAdmin, {
@@ -278,10 +323,10 @@ export async function placeCheckoutOrder(supabaseAdmin, customerId, body) {
       expected_delivery_at: expectedDelivery,
       status: 'placed',
       subtotal: shopTotals.subtotal,
-      discount_total: shopTotals.discount,
+      discount_total: effectiveDiscountTotal,
       tax_amount: shopTotals.taxAmount,
       delivery_fee: shopTotals.deliveryFee,
-      total_amount: shopTotals.total,
+      total_amount: effectiveTotalAmount,
       platform_margin_amount: platformMargin,
       shopkeeper_payout_amount: shopkeeperPayout,
       delivery_payout_amount: deliveryMargin,
@@ -292,9 +337,9 @@ export async function placeCheckoutOrder(supabaseAdmin, customerId, body) {
       shop_id: shopId,
       status: 'placed',
       subtotal: shopTotals.subtotal,
-      discount_total: shopTotals.discount,
+      discount_total: effectiveDiscountTotal,
       tax_amount: shopTotals.taxAmount,
-      total_amount: shopTotals.total,
+      total_amount: effectiveTotalAmount,
     });
 
     await orderRepo.insertOrderItems(
@@ -319,7 +364,7 @@ export async function placeCheckoutOrder(supabaseAdmin, customerId, body) {
     await orderRepo.insertPayment(supabaseAdmin, {
       order_id: order.id,
       payment_method: paymentMethod,
-      amount: shopTotals.total,
+      amount: effectiveTotalAmount,
       upi_app: paymentDetails.upiApp || null,
       upi_id_masked: paymentDetails.upiId || null,
       card_last4: cardLast4,

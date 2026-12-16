@@ -118,6 +118,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
 export const receiveReturn = asyncHandler(async (req, res) => {
   const returnRecord = await shopkeeperService.receiveReturnedOrder(
     req.supabaseAdmin,
+    req.user.user_id,
     req.params.returnId
   );
   return sendSuccess(res, { message: 'Return received.', data: { returnRecord } });

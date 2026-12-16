@@ -212,12 +212,39 @@ export async function updateShopOrderStatus(supabaseAdmin, userId, shopOrderId, 
   return updated;
 }
 
-export async function receiveReturnedOrder(supabaseAdmin, returnId) {
-  return orderRepo.updateReturnReplacement(supabaseAdmin, returnId, {
+export async function receiveReturnedOrder(supabaseAdmin, userId, returnId) {
+  const shop = await getOwnedShopOrThrow(supabaseAdmin, userId);
+  const existing = await orderRepo.findReturnById(supabaseAdmin, returnId);
+
+  if (existing.orders?.shop_id !== shop.shop_id) {
+    throw new AppError('Return request does not belong to your shop.', 403, 'FORBIDDEN');
+  }
+  if (existing.restocked) {
+    throw new AppError('Returned items have already been restocked.', 409, 'ALREADY_RESTOCKED');
+  }
+
+  const allItems = existing.orders?.order_items || [];
+  const itemsToRestock = existing.order_item_id
+    ? allItems.filter((item) => item.id === existing.order_item_id)
+    : allItems;
+
+  for (const item of itemsToRestock) {
+    if (item.shop_product_id && item.quantity > 0) {
+      await productRepo.incrementShopProductStock(supabaseAdmin, item.shop_product_id, item.quantity);
+    }
+  }
+
+  const updated = await orderRepo.updateReturnReplacement(supabaseAdmin, returnId, {
     status: 'completed',
     restocked: true,
     resolved_at: new Date().toISOString(),
   });
+
+  await orderRepo.updateOrderById(supabaseAdmin, existing.order_id, {
+    status: existing.request_type === 'return' ? 'returned' : 'replaced',
+  });
+
+  return updated;
 }
 
 export async function getSalesReport(supabaseAdmin, userId, { from = '', to = '' } = {}) {

@@ -140,11 +140,36 @@ export async function resolvePermission(supabaseAdmin, adminId, id, status) {
 }
 
 export async function resolveProductRequest(supabaseAdmin, adminId, id, status) {
-  return productRepo.updateProductRequest(supabaseAdmin, id, {
+  const updated = await productRepo.updateProductRequest(supabaseAdmin, id, {
     status,
     reviewed_by: adminId,
     reviewed_at: new Date().toISOString(),
   });
+
+  if (status === 'approved') {
+    let master = await productRepo.findMasterProductByName(supabaseAdmin, updated.product_name);
+    if (!master) {
+      master = await productRepo.insertMasterProduct(supabaseAdmin, {
+        category_id: updated.category_id,
+        name: updated.product_name,
+        unit: updated.unit_label,
+        mrp: Number(updated.proposed_mrp),
+        description: updated.notes || '',
+        image_url: updated.image_url || '',
+        status: 'active',
+      });
+    }
+
+    await productRepo.upsertShopPermission(supabaseAdmin, {
+      shop_id: updated.shop_id,
+      master_product_id: master.master_products_id,
+      status: 'approved',
+      reviewed_by: adminId,
+      reviewed_at: new Date().toISOString(),
+    });
+  }
+
+  return updated;
 }
 
 export async function getShopStockMonitor(supabaseAdmin, { shopId = '', lowStockOnly = false } = {}) {
