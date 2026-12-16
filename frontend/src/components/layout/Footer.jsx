@@ -1,4 +1,6 @@
-import { Link } from 'react-router-dom';
+'use client';
+
+import Link from 'next/link';
 import './Footer.css';
 
 function Footer({
@@ -13,7 +15,7 @@ function Footer({
         {links.length > 0 && (
           <nav className="app-footer-links" aria-label="Footer navigation">
             {links.map((item) => (
-              <Link key={item.to} to={item.to}>
+              <Link key={item.to} href={item.to}>
                 {item.label}
               </Link>
             ))}

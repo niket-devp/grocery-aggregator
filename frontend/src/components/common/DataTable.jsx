@@ -1,3 +1,5 @@
+'use client';
+
 import { useMemo, useState } from 'react';
 import LoadingIndicator from './LoadingIndicator';
 import EmptyState from './EmptyState';

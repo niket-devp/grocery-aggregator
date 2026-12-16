@@ -1,3 +1,5 @@
+'use client';
+
 import Button from './Button';
 import { MoonIcon, SunIcon } from './Icons';
 import { useTheme } from '../../context/ThemeContext';

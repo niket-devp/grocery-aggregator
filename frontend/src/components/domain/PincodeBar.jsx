@@ -1,3 +1,5 @@
+'use client';
+
 import { useState } from 'react';
 import Button from '../common/Button';
 import StatusBadge from '../common/StatusBadge';

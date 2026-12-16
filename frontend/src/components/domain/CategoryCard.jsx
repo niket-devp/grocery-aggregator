@@ -1,3 +1,5 @@
+'use client';
+
 import { CategoryArtwork } from './ProductArtwork';
 import './CategoryCard.css';
 

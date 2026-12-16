@@ -1,14 +1,24 @@
-import { Navigate, Outlet } from 'react-router-dom';
+'use client';
+
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAdmin } from '../context/AdminContext';
 
-function AdminAuthGuard() {
+function AdminAuthGuard({ children }) {
+  const router = useRouter();
   const admin = useAdmin();
 
+  useEffect(() => {
+    if (!admin?.isAdminAuthenticated) {
+      router.replace('/admin/login');
+    }
+  }, [admin?.isAdminAuthenticated, router]);
+
   if (!admin?.isAdminAuthenticated) {
-    return <Navigate to="/admin/login" replace />;
+    return null;
   }
 
-  return <Outlet />;
+  return children;
 }
 
 export default AdminAuthGuard;

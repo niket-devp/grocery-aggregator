@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import AppRouter from '../routes/AppRouter';
+import { NextMemoryRouter } from './NextMemoryRouter';
+import TestAppRouter from './TestAppRouter';
 
 function renderRoute(path) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <AppRouter />
-    </MemoryRouter>
+    <NextMemoryRouter initialEntries={[path]}>
+      <TestAppRouter />
+    </NextMemoryRouter>
   );
 }
 

@@ -1,12 +1,15 @@
-import { Link, useNavigate } from 'react-router-dom';
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import DashboardShell from '../components/layout/DashboardShell';
 import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
 import { ROLES, ROLE_LINKS } from '../constants/roles';
 import { useAdmin } from '../context/AdminContext';
 
-function AdminLayout() {
-  const navigate = useNavigate();
+function AdminLayout({ children }) {
+  const router = useRouter();
   const admin = useAdmin();
   const alertCount = admin ? admin.lowStockAlerts.length : 0;
 
@@ -14,7 +17,7 @@ function AdminLayout() {
     if (admin) {
       admin.logoutAdmin();
     }
-    navigate('/admin/login');
+    router.push('/admin/login');
   };
 
   return (
@@ -27,7 +30,7 @@ function AdminLayout() {
       links={ROLE_LINKS[ROLES.ADMIN]}
       topbarRight={
         <>
-          <Link to="/admin/notifications">
+          <Link href="/admin/notifications">
             <Badge variant={alertCount > 0 ? 'warning' : 'neutral'}>
               Low-Stock Alerts: {alertCount}
             </Badge>
@@ -37,7 +40,7 @@ function AdminLayout() {
               Logout
             </Button>
           ) : (
-            <Link to="/admin/login">
+            <Link href="/admin/login">
               <Button variant="secondary" size="sm">
                 Admin Login
               </Button>
@@ -45,7 +48,9 @@ function AdminLayout() {
           )}
         </>
       }
-    />
+    >
+      {children}
+    </DashboardShell>
   );
 }
 

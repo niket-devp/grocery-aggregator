@@ -1,3 +1,5 @@
+'use client';
+
 import { createContext, useContext, useState } from 'react';
 import mockShopkeeperData from '../data/mockShopkeeperData.json';
 

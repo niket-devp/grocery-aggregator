@@ -1,3 +1,5 @@
+'use client';
+
 import './Pagination.css';
 
 function Pagination({

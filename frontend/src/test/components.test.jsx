@@ -439,4 +439,25 @@ describe('Theme Switching', () => {
       screen.getByRole('button', { name: 'Switch to light theme' })
     ).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('toggles cleanly from persisted dark mode to light mode and back without reverting', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem('freshcart-theme', 'dark');
+
+    render(
+      <ThemeProvider>
+        <ThemeToggle />
+      </ThemeProvider>
+    );
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    await user.click(screen.getByRole('button', { name: 'Switch to light theme' }));
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(window.localStorage.getItem('freshcart-theme')).toBe('light');
+
+    await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(window.localStorage.getItem('freshcart-theme')).toBe('dark');
+  });
 });

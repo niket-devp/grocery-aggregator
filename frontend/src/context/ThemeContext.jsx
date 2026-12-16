@@ -1,10 +1,12 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+'use client';
+
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
 const THEME_STORAGE_KEY = 'freshcart-theme';
 const ThemeContext = createContext(null);
 
-function getInitialTheme() {
-  if (typeof window === 'undefined') return 'light';
+function readStoredTheme() {
+  if (typeof window === 'undefined') return null;
   const stored = window.localStorage?.getItem(THEME_STORAGE_KEY);
   if (stored === 'light' || stored === 'dark') {
     return stored;
@@ -12,20 +14,33 @@ function getInitialTheme() {
   const prefersDark =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-color-scheme: dark)').matches;
-  return prefersDark ? 'dark' : 'light';
+  return prefersDark ? 'dark' : null;
 }
 
 export function ThemeProvider({ children, defaultTheme }) {
-  const [theme, setTheme] = useState(() => defaultTheme || getInitialTheme());
+  const [theme, setTheme] = useState(() => defaultTheme || 'light');
+  const hasInitializedRef = useRef(false);
 
   useEffect(() => {
+    if (!hasInitializedRef.current) {
+      hasInitializedRef.current = true;
+      if (!defaultTheme) {
+        const saved = readStoredTheme();
+        if (saved && saved !== theme) {
+          setTheme(saved);
+          document.documentElement.setAttribute('data-theme', saved);
+          return;
+        }
+      }
+    }
+
     document.documentElement.setAttribute('data-theme', theme);
     try {
       window.localStorage?.setItem(THEME_STORAGE_KEY, theme);
     } catch {
       // Ignore storage errors in restricted environments
     }
-  }, [theme]);
+  }, [defaultTheme, theme]);
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));

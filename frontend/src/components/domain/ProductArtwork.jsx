@@ -1,3 +1,5 @@
+'use client';
+
 const CATEGORY_THEMES = {
   fruits: { bg: '#ecfdf5', fg: '#15803d', accent: '#ef4444' },
   dairy: { bg: '#eff6ff', fg: '#1d4ed8', accent: '#f59e0b' },

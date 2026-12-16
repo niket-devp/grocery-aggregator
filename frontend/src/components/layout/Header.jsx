@@ -1,3 +1,5 @@
+'use client';
+
 import './Header.css';
 
 function Header({

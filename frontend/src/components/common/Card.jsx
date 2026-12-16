@@ -1,3 +1,5 @@
+'use client';
+
 import './Card.css';
 
 function Card({ title, subtitle, children, className = '' }) {

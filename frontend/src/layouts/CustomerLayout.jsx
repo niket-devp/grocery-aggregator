@@ -1,4 +1,7 @@
-import { Link, NavLink, Outlet } from 'react-router-dom';
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ROLES, ROLE_LINKS } from '../constants/roles';
 import Button from '../components/common/Button';
 import ThemeToggle from '../components/common/ThemeToggle';
@@ -17,7 +20,13 @@ const FOOTER_PORTAL_LINKS = [
   { label: 'Register as Delivery Partner', to: '/delivery/register' },
 ];
 
-function CustomerLayoutContent() {
+function isCustomerLinkActive(pathname, to) {
+  if (to === '/') return pathname === '/';
+  return pathname === to || pathname.startsWith(`${to}/`);
+}
+
+function CustomerLayoutContent({ children }) {
+  const pathname = usePathname() || '/';
   const {
     customer,
     isAuthenticated,
@@ -46,7 +55,7 @@ function CustomerLayoutContent() {
       <Header
         contained
         leftSlot={
-          <Link to="/" className="customer-brand">
+          <Link href="/" className="customer-brand">
             <BrandLogoIcon size={26} />
             <span>FreshCart</span>
             <span className="customer-brand-tag">10-min Delivery</span>
@@ -55,30 +64,27 @@ function CustomerLayoutContent() {
         centerSlot={
           <nav className="customer-nav" aria-label="Customer navigation">
             {ROLE_LINKS[ROLES.CUSTOMER].map((item) => (
-              <NavLink
+              <Link
                 key={item.to}
-                to={item.to}
-                end={item.to === '/'}
-                className={({ isActive }) =>
-                  `customer-nav-link ${isActive ? 'active' : ''}`.trim()
-                }
+                href={item.to}
+                className={`customer-nav-link ${isCustomerLinkActive(pathname, item.to) ? 'active' : ''}`.trim()}
               >
                 {item.label}
-              </NavLink>
+              </Link>
             ))}
           </nav>
         }
         rightSlot={
           <>
             <ThemeToggle />
-            <Link to="/cart">
+            <Link href="/cart">
               <Button variant="outline" size="sm">
                 <ShoppingBagIcon size={15} />
                 <span>Cart ({cartTotals.itemCount})</span>
               </Button>
             </Link>
             {(isAuthenticated || unreadCount > 0) && (
-              <Link to="/notifications">
+              <Link href="/notifications">
                 <Button variant="secondary" size="sm">
                   <BellIcon size={15} />
                   <span>Alerts ({unreadCount})</span>
@@ -87,7 +93,7 @@ function CustomerLayoutContent() {
             )}
             {isAuthenticated ? (
               <>
-                <Link to="/profile">
+                <Link href="/profile">
                   <Button variant="secondary" size="sm">
                     <UserIcon size={15} />
                     <span>{customer.name.split(' ')[0]}</span>
@@ -99,12 +105,12 @@ function CustomerLayoutContent() {
               </>
             ) : (
               <>
-                <Link to="/login">
+                <Link href="/login">
                   <Button variant="secondary" size="sm">
                     Login
                   </Button>
                 </Link>
-                <Link to="/register">
+                <Link href="/register">
                   <Button variant="primary" size="sm">
                     Register
                   </Button>
@@ -118,9 +124,7 @@ function CustomerLayoutContent() {
       <PincodeBar />
 
       <main className="customer-main">
-        <div className="container">
-          <Outlet />
-        </div>
+        <div className="container">{children}</div>
       </main>
 
       <Footer brandText="FreshCart Grocery Aggregator" links={FOOTER_PORTAL_LINKS} />
@@ -128,11 +132,11 @@ function CustomerLayoutContent() {
   );
 }
 
-function CustomerLayout() {
+function CustomerLayout({ children }) {
   return (
     <PincodeProvider>
       <CustomerProvider>
-        <CustomerLayoutContent />
+        <CustomerLayoutContent>{children}</CustomerLayoutContent>
       </CustomerProvider>
     </PincodeProvider>
   );

@@ -1,3 +1,5 @@
+'use client';
+
 import './LoadingIndicator.css';
 
 function LoadingIndicator({

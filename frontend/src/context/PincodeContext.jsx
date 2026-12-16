@@ -1,3 +1,5 @@
+'use client';
+
 import { createContext, useContext, useState } from 'react';
 
 const PINCODE_STORAGE_KEY = 'freshcart-pincode';

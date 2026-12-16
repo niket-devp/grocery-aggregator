@@ -1,5 +1,6 @@
+'use client';
+
 import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import ThemeToggle from '../common/ThemeToggle';
@@ -19,6 +20,7 @@ function DashboardShell({
   accentBg,
   links,
   topbarRight,
+  children,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -67,9 +69,7 @@ function DashboardShell({
           }
         />
 
-        <main className="portal-content">
-          <Outlet />
-        </main>
+        <main className="portal-content">{children}</main>
       </div>
     </div>
   );

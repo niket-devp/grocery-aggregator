@@ -1,3 +1,5 @@
+'use client';
+
 import './Badge.css';
 
 const STATUS_VARIANT_MAP = {

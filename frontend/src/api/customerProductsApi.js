@@ -1,7 +1,8 @@
 import { PREVIEW_PRODUCTS_BY_PINCODE } from '../data/mockData';
 import { parseUnitValue } from '../constants/units';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+const API_BASE_URL =
+  (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_BASE_URL) || '';
 
 export function buildProductsQueryUrl({
   pincode,

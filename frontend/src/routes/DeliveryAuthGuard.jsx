@@ -1,19 +1,29 @@
-import { Link, Navigate, Outlet, useNavigate } from 'react-router-dom';
+'use client';
+
+import { useEffect } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
 import Notification from '../components/common/Notification';
 import { useDelivery } from '../context/DeliveryContext';
 
-function DeliveryAuthGuard() {
-  const navigate = useNavigate();
+function DeliveryAuthGuard({ children }) {
+  const router = useRouter();
   const delivery = useDelivery();
 
+  useEffect(() => {
+    if (!delivery?.isDeliveryAuthenticated) {
+      router.replace('/delivery/login');
+    }
+  }, [delivery?.isDeliveryAuthenticated, router]);
+
   if (!delivery?.isDeliveryAuthenticated) {
-    return <Navigate to="/delivery/login" replace />;
+    return null;
   }
 
   if (delivery.isDeliveryApproved) {
-    return <Outlet />;
+    return children;
   }
 
   const partner = delivery.loggedInPartner;
@@ -33,7 +43,7 @@ function DeliveryAuthGuard() {
       : 'Submit your delivery partner request first. Once Admin approves your request, /delivery will unlock.';
 
   return (
-    <div className="container" style={{ padding: '3rem 1rem', maxWidth: '580px' }}>
+    <div className="mx-auto max-w-[580px] px-4 py-12">
       <Card
         title="Delivery Partner Access Restricted"
         subtitle="Only delivery partners whose registration request has been fulfilled by Admin can access /delivery."
@@ -46,17 +56,17 @@ function DeliveryAuthGuard() {
           />
 
           <div className="row-wrap">
-            <Link to="/delivery/register">
+            <Link href="/delivery/register">
               <Button>Register as Delivery Partner</Button>
             </Link>
-            <Link to="/">
+            <Link href="/">
               <Button variant="secondary">Back to Storefront</Button>
             </Link>
             <Button
               variant="ghost"
               onClick={() => {
                 delivery.logoutDeliveryPartner();
-                navigate('/delivery/login');
+                router.push('/delivery/login');
               }}
             >
               Try Another Account

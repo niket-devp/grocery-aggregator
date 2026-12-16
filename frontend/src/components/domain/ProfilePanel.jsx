@@ -1,5 +1,7 @@
+'use client';
+
 import { useEffect, useId, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useRouter } from 'next/navigation';
 import Card from '../common/Card';
 import Input from '../common/Input';
 import Button from '../common/Button';
@@ -35,7 +37,7 @@ function ProfilePanel({
   renderExtraFields,
   onResetExtra,
 }) {
-  const navigate = useNavigate();
+  const router = useRouter();
   const baseId = useId();
 
   const [isEditing, setIsEditing] = useState(false);
@@ -169,11 +171,11 @@ function ProfilePanel({
 
   const handleLogoutClick = () => {
     onLogout?.();
-    navigate(loginPath);
+    router.push(loginPath);
   };
 
   const handleLoginClick = () => {
-    navigate(loginPath);
+    router.push(loginPath);
   };
 
   return (

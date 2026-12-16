@@ -1,3 +1,5 @@
+'use client';
+
 import EmptyState from './EmptyState';
 import './BarChart.css';
 

@@ -1,3 +1,5 @@
+'use client';
+
 import {
   ORDER_STATUS_STEPS,
   REPLACE_STATUS_STEPS,

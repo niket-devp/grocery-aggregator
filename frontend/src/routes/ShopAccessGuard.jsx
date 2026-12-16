@@ -1,11 +1,15 @@
-import { Link, Navigate, Outlet, useNavigate } from 'react-router-dom';
+'use client';
+
+import { useEffect } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
 import Notification from '../components/common/Notification';
 import { useShopAccess } from '../context/ShopAccessContext';
 
-function ShopAccessGuard() {
-  const navigate = useNavigate();
+function ShopAccessGuard({ children }) {
+  const router = useRouter();
   const {
     isShopkeeperAuthenticated,
     isShopkeeperApproved,
@@ -13,12 +17,18 @@ function ShopAccessGuard() {
     logoutShopkeeper,
   } = useShopAccess();
 
+  useEffect(() => {
+    if (!isShopkeeperAuthenticated) {
+      router.replace('/shopkeeper/login');
+    }
+  }, [isShopkeeperAuthenticated, router]);
+
   if (!isShopkeeperAuthenticated) {
-    return <Navigate to="/shopkeeper/login" replace />;
+    return null;
   }
 
   if (isShopkeeperApproved) {
-    return <Outlet />;
+    return children;
   }
 
   const isPending = loggedInShop?.status === 'pending';
@@ -37,7 +47,7 @@ function ShopAccessGuard() {
       : 'Submit your shop details first. Once Admin approves your request, /shopkeeper will unlock.';
 
   return (
-    <div className="container" style={{ padding: '3rem 1rem', maxWidth: '580px' }}>
+    <div className="mx-auto max-w-[580px] px-4 py-12">
       <Card
         title="Shopkeeper Access Restricted"
         subtitle="Only shopkeepers whose registration request has been fulfilled by Admin can access /shopkeeper."
@@ -50,17 +60,17 @@ function ShopAccessGuard() {
           />
 
           <div className="row-wrap">
-            <Link to="/register-shop">
+            <Link href="/register-shop">
               <Button>Register Your Shop</Button>
             </Link>
-            <Link to="/">
+            <Link href="/">
               <Button variant="secondary">Back to Storefront</Button>
             </Link>
             <Button
               variant="ghost"
               onClick={() => {
                 logoutShopkeeper();
-                navigate('/shopkeeper/login');
+                router.push('/shopkeeper/login');
               }}
             >
               Try Another Account

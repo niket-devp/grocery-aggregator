@@ -1,5 +1,7 @@
+'use client';
+
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import Link from 'next/link';
 import Button from '../common/Button';
 import StatusBadge from '../common/StatusBadge';
 import { BellIcon, StarIcon } from '../common/Icons';
@@ -56,7 +58,7 @@ function ProductCard({
 
   return (
     <article className="product-card">
-      {detailPath ? <Link to={detailPath}>{mediaContent}</Link> : mediaContent}
+      {detailPath ? <Link href={detailPath}>{mediaContent}</Link> : mediaContent}
 
       <div className="product-card-meta">
         <span className="product-card-unit">{unit}</span>
@@ -65,7 +67,7 @@ function ProductCard({
 
       <div className="stack-sm" style={{ gap: '0.2rem' }}>
         <h3 className="product-card-title">
-          {detailPath ? <Link to={detailPath}>{name}</Link> : name}
+          {detailPath ? <Link href={detailPath}>{name}</Link> : name}
         </h3>
         {shopName && <p className="product-card-shop">{shopName}</p>}
         {typeof rating === 'number' && (

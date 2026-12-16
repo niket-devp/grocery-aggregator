@@ -1,3 +1,5 @@
+'use client';
+
 import './RatingStars.css';
 
 function RatingStars({ value = 0, onChange, readOnly = false, ariaLabel = 'Product rating' }) {

@@ -1,18 +1,20 @@
-import { useNavigate } from 'react-router-dom';
+'use client';
+
+import { useRouter } from 'next/navigation';
 import DashboardShell from '../components/layout/DashboardShell';
 import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
 import { ROLES, ROLE_LINKS } from '../constants/roles';
 import { useDelivery } from '../context/DeliveryContext';
 
-function DeliveryLayout() {
-  const navigate = useNavigate();
+function DeliveryLayout({ children }) {
+  const router = useRouter();
   const delivery = useDelivery();
   const availability = delivery?.partnerProfile?.availability || 'available';
 
   const handleLogout = () => {
     delivery?.logoutDeliveryPartner();
-    navigate('/delivery/login');
+    router.push('/delivery/login');
   };
 
   return (
@@ -35,7 +37,9 @@ function DeliveryLayout() {
           )}
         </>
       }
-    />
+    >
+      {children}
+    </DashboardShell>
   );
 }
 

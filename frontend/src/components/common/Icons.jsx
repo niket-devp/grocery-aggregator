@@ -1,3 +1,5 @@
+'use client';
+
 function Svg({ size = 18, strokeWidth = 1.85, children, className = '' }) {
   return (
     <svg

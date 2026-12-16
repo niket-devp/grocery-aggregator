@@ -1,3 +1,5 @@
+'use client';
+
 import './PageHeader.css';
 
 function PageHeader({ title, subtitle, actions }) {

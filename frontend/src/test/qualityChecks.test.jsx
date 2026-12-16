@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { NextMemoryRouter } from './NextMemoryRouter';
 import ProductCard from '../components/domain/ProductCard';
 import ProfilePanel from '../components/domain/ProfilePanel';
 import DataTable from '../components/common/DataTable';
 import { calculateCartTotals, groupCartByShop } from '../context/CustomerContext';
 import { calculateMarginSplit, getStockStatus } from '../context/AdminContext';
 import { getShopItemStockStatus } from '../context/ShopkeeperContext';
-import AppRouter from '../routes/AppRouter';
+import TestAppRouter from './TestAppRouter';
 
 describe('Frontend Quality & Edge-Case Verification', () => {
   it('computes cart totals accurately without floating-point drift and splits delivery fees per shop', () => {
@@ -60,7 +60,7 @@ describe('Frontend Quality & Edge-Case Verification', () => {
 
   it('gracefully falls back when ProductCard or ProfilePanel images fail to load', () => {
     render(
-      <MemoryRouter>
+      <NextMemoryRouter>
         <ProductCard
           product={{
             id: 'p-img',
@@ -82,7 +82,7 @@ describe('Frontend Quality & Edge-Case Verification', () => {
             photoUrl: 'https://invalid.example.com/avatar.png',
           }}
         />
-      </MemoryRouter>
+      </NextMemoryRouter>
     );
 
     const productImg = screen.getByAltText('Milk');
@@ -132,9 +132,9 @@ describe('Frontend Quality & Edge-Case Verification', () => {
     );
 
     const adminReports = render(
-      <MemoryRouter initialEntries={['/admin/reports']}>
-        <AppRouter />
-      </MemoryRouter>
+      <NextMemoryRouter initialEntries={['/admin/reports']}>
+        <TestAppRouter />
+      </NextMemoryRouter>
     );
     await user.type(screen.getByLabelText('From Date'), '2026-12-12');
     await user.type(screen.getByLabelText('To Date'), '2026-12-10');
@@ -142,9 +142,9 @@ describe('Frontend Quality & Edge-Case Verification', () => {
     adminReports.unmount();
 
     render(
-      <MemoryRouter initialEntries={['/shopkeeper/reports']}>
-        <AppRouter />
-      </MemoryRouter>
+      <NextMemoryRouter initialEntries={['/shopkeeper/reports']}>
+        <TestAppRouter />
+      </NextMemoryRouter>
     );
     await user.type(screen.getByLabelText('From'), '2026-12-12');
     await user.type(screen.getByLabelText('To'), '2026-12-10');
@@ -177,9 +177,9 @@ describe('Frontend Quality & Edge-Case Verification', () => {
 
     ['/', '/admin', '/shopkeeper', '/delivery'].forEach((route) => {
       const view = render(
-        <MemoryRouter initialEntries={[route]}>
-          <AppRouter />
-        </MemoryRouter>
+        <NextMemoryRouter initialEntries={[route]}>
+          <TestAppRouter />
+        </NextMemoryRouter>
       );
       view.unmount();
     });

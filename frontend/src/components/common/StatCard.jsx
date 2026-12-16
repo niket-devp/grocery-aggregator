@@ -1,3 +1,5 @@
+'use client';
+
 import './StatCard.css';
 
 function StatCard({ label, value, hint, icon }) {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { NextMemoryRouter } from './NextMemoryRouter';
 import Header from '../components/layout/Header';
 import Sidebar from '../components/layout/Sidebar';
 import Footer from '../components/layout/Footer';
@@ -14,13 +14,11 @@ import { ROLES, ROLE_LINKS } from '../constants/roles';
 
 function renderWithLayout(initialPath, LayoutComponent) {
   return render(
-    <MemoryRouter initialEntries={[initialPath]}>
-      <Routes>
-        <Route path="/*" element={<LayoutComponent />}>
-          <Route path="*" element={<div>Outlet Content</div>} />
-        </Route>
-      </Routes>
-    </MemoryRouter>
+    <NextMemoryRouter initialEntries={[initialPath]}>
+      <LayoutComponent>
+        <div>Outlet Content</div>
+      </LayoutComponent>
+    </NextMemoryRouter>
   );
 }
 
@@ -45,7 +43,7 @@ describe('Shared Layout Components (Header, Sidebar, Footer)', () => {
     const onClose = vi.fn();
 
     const { container } = render(
-      <MemoryRouter initialEntries={['/admin']}>
+      <NextMemoryRouter initialEntries={['/admin']}>
         <Sidebar
           title="Portal"
           roleLabel="Admin"
@@ -54,7 +52,7 @@ describe('Shared Layout Components (Header, Sidebar, Footer)', () => {
           isOpen
           onClose={onClose}
         />
-      </MemoryRouter>
+      </NextMemoryRouter>
     );
 
     expect(screen.getByText('Portal')).toBeInTheDocument();
@@ -67,12 +65,12 @@ describe('Shared Layout Components (Header, Sidebar, Footer)', () => {
 
   it('renders Footer with brand text and navigation links', () => {
     render(
-      <MemoryRouter>
+      <NextMemoryRouter>
         <Footer
           brandText="FreshCart Footer"
           links={[{ label: 'Admin', to: '/admin' }]}
         />
-      </MemoryRouter>
+      </NextMemoryRouter>
     );
 
     expect(screen.getByText('FreshCart Footer')).toBeInTheDocument();
@@ -148,22 +146,15 @@ describe('Role Layouts & Responsive Shell', () => {
     const user = userEvent.setup();
 
     const { container } = render(
-      <MemoryRouter initialEntries={['/admin']}>
-        <Routes>
-          <Route
-            path="/admin"
-            element={
-              <DashboardShell
-                portalName="Test Portal"
-                roleLabel="Tester"
-                links={[{ label: 'Home', to: '/admin' }]}
-              />
-            }
-          >
-            <Route index element={<div>Portal Body</div>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
+      <NextMemoryRouter initialEntries={['/admin']}>
+        <DashboardShell
+          portalName="Test Portal"
+          roleLabel="Tester"
+          links={[{ label: 'Home', to: '/admin' }]}
+        >
+          <div>Portal Body</div>
+        </DashboardShell>
+      </NextMemoryRouter>
     );
 
     const sidebar = container.querySelector('.app-sidebar');

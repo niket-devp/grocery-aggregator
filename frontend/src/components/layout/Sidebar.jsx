@@ -1,7 +1,16 @@
-import { Link, NavLink } from 'react-router-dom';
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import StatusBadge from '../common/StatusBadge';
 import { getNavIconForRoute } from '../common/Icons';
 import './Sidebar.css';
+
+function isSidebarLinkActive(pathname, to, end) {
+  if (!pathname) return false;
+  if (end) return pathname === to;
+  return pathname === to || pathname.startsWith(`${to}/`);
+}
 
 function Sidebar({
   title,
@@ -12,6 +21,8 @@ function Sidebar({
   isOpen = false,
   onClose,
 }) {
+  const pathname = usePathname() || '/';
+
   return (
     <>
       <div
@@ -29,28 +40,28 @@ function Sidebar({
         </div>
 
         <nav className="app-sidebar-nav" aria-label={`${roleLabel || title} navigation`}>
-          {links.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to.split('/').length <= 2}
-              className={({ isActive }) =>
-                `app-sidebar-link ${isActive ? 'active' : ''}`.trim()
-              }
-              onClick={onClose}
-            >
-              <span className="app-sidebar-icon" aria-hidden="true">
-                {getNavIconForRoute(item.to)}
-              </span>
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
+          {links.map((item) => {
+            const active = isSidebarLinkActive(pathname, item.to, item.to.split('/').length <= 2);
+            return (
+              <Link
+                key={item.to}
+                href={item.to}
+                className={`app-sidebar-link ${active ? 'active' : ''}`.trim()}
+                onClick={onClose}
+              >
+                <span className="app-sidebar-icon" aria-hidden="true">
+                  {getNavIconForRoute(item.to)}
+                </span>
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
         </nav>
 
         {footerLinks.length > 0 && (
           <div className="app-sidebar-footer">
             {footerLinks.map((item) => (
-              <Link key={item.to} to={item.to} className="app-sidebar-link" onClick={onClose}>
+              <Link key={item.to} href={item.to} className="app-sidebar-link" onClick={onClose}>
                 <span className="app-sidebar-icon" aria-hidden="true">
                   {getNavIconForRoute(item.to)}
                 </span>
