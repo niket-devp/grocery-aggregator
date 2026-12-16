@@ -22,7 +22,8 @@ Execute migrations in exact numerical order (`001` → `011`), followed optional
 | 9 | `supabase/migrations/009_create_rating_notification_tables.sql` | `product_ratings`, `validate_verified_purchase_rating()`, `notifications`, `stock_notify_requests` |
 | 10 | `supabase/migrations/010_create_offer_return_margin_tables.sql` | `returns_replacements`, `offers_discounts`, `margin_configs` |
 | 11 | `supabase/migrations/011_enable_rls_policies.sql` | `is_admin()`, `current_shop_id()`, `current_delivery_partner_id()`, RLS enabled + policies on all 26 tables |
-| 12 | `supabase/seed.sql` | Categories, 10 master products, pincode rules, 1-level pincode neighbors, margins, sample offer |
+| 12 | `supabase/migrations/012_grant_permissions.sql` | Schema, table, sequence, and RPC `GRANT` privileges for `anon`, `authenticated`, and `service_role` |
+| 13 | `supabase/seed.sql` | Categories, 10 master products, pincode rules, 1-level pincode neighbors, margins, sample offer |
 
 ---
 
@@ -42,13 +43,13 @@ Execute migrations in exact numerical order (`001` → `011`), followed optional
    - `margin_configs` enforces `platform_percent + shopkeeper_percent + delivery_percent = 100.00` with a single global default (`category_id IS NULL`) plus optional category overrides.
 5. **Security & Secrets**:
    - All **26 tables** enforce Row Level Security (`011`).
-   - Never expose Supabase `service_role` keys inside `client/` frontend code.
+   - Never expose Supabase `service_role` keys inside `frontend/` frontend code.
 
 ---
 
 ## How to Execute in Supabase SQL Editor
 
 1. Open your **Supabase Dashboard** → **SQL Editor** → **New query**.
-2. Execute `supabase/migrations/001_create_user_tables.sql` through `011_enable_rls_policies.sql` **one by one in numeric order**.
+2. Execute `supabase/migrations/001_create_user_tables.sql` through `012_grant_permissions.sql` **one by one in numeric order**.
 3. Run `supabase/seed.sql` to populate sample categories, master products, pincode rules, 1-level pincode neighbors, margins, and offers.
 4. Confirm in **Database → Tables** that all **26 tables** appear in `public` with RLS enabled.

@@ -55,21 +55,35 @@ DECLARE
   v_role VARCHAR(30);
   v_phone VARCHAR(15);
   v_username VARCHAR(60);
+  v_pincode VARCHAR(10);
 BEGIN
   v_role := COALESCE(NULLIF(NEW.raw_user_meta_data->>'role', ''), 'customer');
   IF v_role NOT IN ('customer', 'shopkeeper', 'admin', 'delivery_partner') THEN
     v_role := 'customer';
   END IF;
 
-  v_phone := REGEXP_REPLACE(COALESCE(NEW.raw_user_meta_data->>'phone', ''), '\D', '', 'g');
+  v_phone := REGEXP_REPLACE(
+    COALESCE(NULLIF(NEW.raw_user_meta_data->>'phone', ''), NEW.phone, ''),
+    '\D',
+    '',
+    'g'
+  );
   IF LENGTH(v_phone) < 10 THEN
-    v_phone := LPAD(SUBSTRING(REPLACE(NEW.id::TEXT, '-', ''), 1, 10), 10, '9');
+    -- Translate UUID hex characters (a-f) into digits so fallback satisfies ^\d{10,15}$
+    v_phone := TRANSLATE(SUBSTRING(REPLACE(NEW.id::TEXT, '-', ''), 1, 10), 'abcdef', '123456');
+  ELSE
+    v_phone := LEFT(v_phone, 15);
   END IF;
 
   v_username := COALESCE(
-    NULLIF(NEW.raw_user_meta_data->>'username', ''),
-    SPLIT_PART(COALESCE(NEW.email, 'user'), '@', 1) || '_' || SUBSTRING(NEW.id::TEXT, 1, 6)
+    NULLIF(LEFT(NEW.raw_user_meta_data->>'username', 60), ''),
+    LEFT(SPLIT_PART(COALESCE(NEW.email, 'user'), '@', 1), 50) || '_' || SUBSTRING(NEW.id::TEXT, 1, 6)
   );
+
+  v_pincode := REGEXP_REPLACE(COALESCE(NEW.raw_user_meta_data->>'pincode', ''), '\D', '', 'g');
+  IF v_pincode !~ '^\d{6,10}$' THEN
+    v_pincode := NULL;
+  END IF;
 
   INSERT INTO public.users (
     user_id,
@@ -84,12 +98,12 @@ BEGIN
   VALUES (
     NEW.id,
     v_username,
-    COALESCE(NULLIF(NEW.raw_user_meta_data->>'fullname', ''), SPLIT_PART(COALESCE(NEW.email, 'FreshCart User'), '@', 1)),
+    LEFT(COALESCE(NULLIF(NEW.raw_user_meta_data->>'fullname', ''), SPLIT_PART(COALESCE(NEW.email, 'FreshCart User'), '@', 1)), 150),
     COALESCE(NEW.email, NEW.id::TEXT || '@freshcart.local'),
     v_phone,
     COALESCE(NEW.raw_user_meta_data->>'address', ''),
     v_role,
-    NULLIF(NEW.raw_user_meta_data->>'pincode', '')
+    v_pincode
   )
   ON CONFLICT (user_id) DO NOTHING;
 
