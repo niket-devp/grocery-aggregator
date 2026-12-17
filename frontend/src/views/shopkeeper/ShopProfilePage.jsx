@@ -18,9 +18,9 @@ function ShopProfilePage() {
   const { shopProfile, updateShopProfile } = useShopkeeper();
   const shopAccess = useShopkeeperAccess();
 
-  const [shopName, setShopName] = useState(shopProfile.shopName);
-  const [operatingHours, setOperatingHours] = useState(shopProfile.operatingHours);
-  const [availability, setAvailability] = useState(shopProfile.availability);
+  const [shopName, setShopName] = useState(shopProfile.shopName || '');
+  const [operatingHours, setOperatingHours] = useState(shopProfile.operatingHours || '');
+  const [availability, setAvailability] = useState(shopProfile.availability || 'active');
 
   const mappedProfile = {
     name: shopProfile.ownerName,
@@ -53,8 +53,8 @@ function ShopProfilePage() {
             address: payload.address,
             photoUrl: payload.photoUrl,
             notificationsEnabled: payload.notificationsEnabled,
-            shopName: shopName.trim() || shopProfile.shopName,
-            operatingHours: operatingHours.trim() || shopProfile.operatingHours,
+            shopName: (shopName || '').trim() || shopProfile.shopName,
+            operatingHours: (operatingHours || '').trim() || shopProfile.operatingHours,
             availability,
           })
         }

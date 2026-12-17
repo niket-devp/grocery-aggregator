@@ -18,15 +18,15 @@ function RegisterShopPage() {
   const { submittedRequest, submitShopRequest } = useShopAccess();
   const isRequestApproved = submittedRequest?.status === 'active';
 
-  const [name, setName] = useState('Kiran Owner');
-  const [shopName, setShopName] = useState('Kiran Fresh Mart');
-  const [mobile, setMobile] = useState('9876500001');
-  const [email, setEmail] = useState('kiran@mart.in');
-  const [gstNumber, setGstNumber] = useState('27ABCDE1234F1Z5');
-  const [licenseNumber, setLicenseNumber] = useState('11524001000123');
-  const [address, setAddress] = useState('Shop 12, Baner Road');
-  const [city, setCity] = useState('Pune');
-  const [pincode, setPincode] = useState('411001');
+  const [name, setName] = useState('');
+  const [shopName, setShopName] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [email, setEmail] = useState('');
+  const [gstNumber, setGstNumber] = useState('');
+  const [licenseNumber, setLicenseNumber] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [pincode, setPincode] = useState('');
   const [photoName, setPhotoName] = useState('');
   const [documentName, setDocumentName] = useState('');
   const [errors, setErrors] = useState({});

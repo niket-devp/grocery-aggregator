@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useContext, useState } from 'react';
-import { MOCK_SHOPKEEPERS } from '../data/mockData';
+import { clearAccessToken, getAccessToken } from '../api/apiClient';
+import { loginApi, logoutApi } from '../api/authApi';
 
 const STORAGE_KEY = 'freshcart-shop-access';
 const ShopAccessContext = createContext(null);
@@ -20,7 +21,7 @@ function buildShopCredentials(item) {
 
 function loadInitialState() {
   const defaultState = {
-    shopRequests: MOCK_SHOPKEEPERS,
+    shopRequests: [],
     submittedRequestId: null,
     loggedInShopEmail: '',
     notifications: [],
@@ -32,9 +33,7 @@ function loadInitialState() {
     if (!raw) return defaultState;
     const parsed = JSON.parse(raw);
     return {
-      shopRequests: Array.isArray(parsed.shopRequests)
-        ? parsed.shopRequests
-        : MOCK_SHOPKEEPERS,
+      shopRequests: Array.isArray(parsed.shopRequests) ? parsed.shopRequests : [],
       submittedRequestId: parsed.submittedRequestId || null,
       loggedInShopEmail: parsed.loggedInShopEmail || '',
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
@@ -226,7 +225,50 @@ export function ShopAccessProvider({ children }) {
     };
   };
 
+  const loginShopkeeperWithBackend = async ({ identifier, email, password = '' }) => {
+    const rawId = (identifier || email || '').trim();
+    try {
+      const data = await loginApi({ identifier: rawId, password, role: 'shopkeeper' });
+      const user = data?.user;
+      if (user?.role === 'shopkeeper') {
+        const cleanEmail = (user.email || rawId).toLowerCase();
+        const exists = state.shopRequests.some(
+          (item) => item.email?.toLowerCase() === cleanEmail || item.username?.toLowerCase() === user.username?.toLowerCase()
+        );
+        const nextRequests = exists
+          ? state.shopRequests.map((item) =>
+              item.email?.toLowerCase() === cleanEmail ? { ...item, status: 'active' } : item
+            )
+          : [
+              {
+                id: user.user_id,
+                owner: user.fullname,
+                name: user.fullname,
+                email: cleanEmail,
+                username: user.username,
+                phone: user.phone,
+                status: 'active',
+              },
+              ...state.shopRequests,
+            ];
+        persist({ ...state, shopRequests: nextRequests, loggedInShopEmail: cleanEmail });
+        return { ok: true, mode: 'backend', shop: { email: cleanEmail, status: 'active' } };
+      }
+      clearAccessToken('shopkeeper');
+      persist({ ...state, loggedInShopEmail: (user?.email || rawId).toLowerCase() });
+      return { ok: false, mode: 'backend', reason: 'pending', shop: null };
+    } catch (err) {
+      if (err?.isNetworkUnavailable) {
+        return loginShopkeeper({ identifier, email, password });
+      }
+      return { ok: false, reason: 'invalid_password', error: err.message };
+    }
+  };
+
   const logoutShopkeeper = () => {
+    if (getAccessToken('shopkeeper')) {
+      logoutApi('shopkeeper');
+    }
     persist({
       ...state,
       loggedInShopEmail: '',
@@ -334,6 +376,7 @@ export function ShopAccessProvider({ children }) {
         addShopkeeperDirect,
         updateShopRequest,
         loginShopkeeper,
+        loginShopkeeperWithBackend,
         logoutShopkeeper,
         markNotificationRead,
         dismissNotification,

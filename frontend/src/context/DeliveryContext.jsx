@@ -1,7 +1,24 @@
 'use client';
 
 import { createContext, useContext, useMemo, useState } from 'react';
-import mockDeliveryData from '../data/mockDeliveryData.json';
+import { clearAccessToken, getAccessToken } from '../api/apiClient';
+import { loginApi, logoutApi } from '../api/authApi';
+
+const EMPTY_PARTNER_PROFILE = {
+  id: '',
+  name: '',
+  username: '',
+  email: '',
+  phone: '',
+  address: '',
+  city: '',
+  vehicleType: '',
+  vehicleNumber: '',
+  licenseNumber: '',
+  availability: 'available',
+  verificationStatus: 'pending',
+  notificationsEnabled: true,
+};
 
 const DeliveryContext = createContext(null);
 
@@ -22,13 +39,13 @@ function buildPartnerCredentials(item) {
 
 function loadDeliveryState() {
   const fallback = {
-    partnerProfile: mockDeliveryData.partnerProfile,
-    partnerRequests: mockDeliveryData.partnerRequests,
+    partnerProfile: EMPTY_PARTNER_PROFILE,
+    partnerRequests: [],
     submittedRequestId: null,
     loggedInPartnerEmail: '',
     partnerNotifications: [],
-    assignedOrders: mockDeliveryData.assignedOrders,
-    completedOrders: mockDeliveryData.completedOrders,
+    assignedOrders: [],
+    completedOrders: [],
   };
   if (typeof window === 'undefined') return fallback;
   try {
@@ -36,21 +53,15 @@ function loadDeliveryState() {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     return {
-      partnerProfile: parsed.partnerProfile || mockDeliveryData.partnerProfile,
-      partnerRequests: Array.isArray(parsed.partnerRequests)
-        ? parsed.partnerRequests
-        : mockDeliveryData.partnerRequests,
+      partnerProfile: parsed.partnerProfile || EMPTY_PARTNER_PROFILE,
+      partnerRequests: Array.isArray(parsed.partnerRequests) ? parsed.partnerRequests : [],
       submittedRequestId: parsed.submittedRequestId || null,
       loggedInPartnerEmail: parsed.loggedInPartnerEmail || '',
       partnerNotifications: Array.isArray(parsed.partnerNotifications)
         ? parsed.partnerNotifications
         : [],
-      assignedOrders: Array.isArray(parsed.assignedOrders)
-        ? parsed.assignedOrders
-        : mockDeliveryData.assignedOrders,
-      completedOrders: Array.isArray(parsed.completedOrders)
-        ? parsed.completedOrders
-        : mockDeliveryData.completedOrders,
+      assignedOrders: Array.isArray(parsed.assignedOrders) ? parsed.assignedOrders : [],
+      completedOrders: Array.isArray(parsed.completedOrders) ? parsed.completedOrders : [],
     };
   } catch {
     return fallback;
@@ -280,7 +291,62 @@ export function DeliveryProvider({ children }) {
     };
   };
 
+  const loginDeliveryPartnerWithBackend = async ({ identifier, email, password = '' }) => {
+    const rawId = (identifier || email || '').trim();
+    try {
+      const data = await loginApi({ identifier: rawId, password, role: 'delivery_partner' });
+      const user = data?.user;
+      if (user?.role === 'delivery_partner') {
+        const cleanEmail = (user.email || rawId).toLowerCase();
+        const exists = state.partnerRequests.some(
+          (item) => item.email?.toLowerCase() === cleanEmail || item.username?.toLowerCase() === user.username?.toLowerCase()
+        );
+        const nextRequests = exists
+          ? state.partnerRequests.map((item) =>
+              item.email?.toLowerCase() === cleanEmail ? { ...item, status: 'active' } : item
+            )
+          : [
+              {
+                id: user.user_id,
+                name: user.fullname,
+                email: cleanEmail,
+                username: user.username,
+                phone: user.phone,
+                status: 'active',
+              },
+              ...state.partnerRequests,
+            ];
+        persistState({
+          ...state,
+          partnerRequests: nextRequests,
+          loggedInPartnerEmail: cleanEmail,
+          partnerProfile: {
+            ...state.partnerProfile,
+            name: user.fullname || state.partnerProfile.name,
+            username: user.username || state.partnerProfile.username,
+            email: cleanEmail,
+            phone: user.phone || state.partnerProfile.phone,
+            address: user.address || state.partnerProfile.address,
+            photoUrl: user.photo || state.partnerProfile.photoUrl,
+          },
+        });
+        return { ok: true, mode: 'backend', partner: { email: cleanEmail, status: 'active' } };
+      }
+      clearAccessToken('delivery_partner');
+      persistState({ ...state, loggedInPartnerEmail: (user?.email || rawId).toLowerCase() });
+      return { ok: false, mode: 'backend', reason: 'pending', partner: null };
+    } catch (err) {
+      if (err?.isNetworkUnavailable) {
+        return loginDeliveryPartner({ identifier, email, password });
+      }
+      return { ok: false, reason: 'invalid_password', error: err.message };
+    }
+  };
+
   const logoutDeliveryPartner = () => {
+    if (getAccessToken('delivery_partner')) {
+      logoutApi('delivery_partner');
+    }
     persistState({
       ...state,
       loggedInPartnerEmail: '',
@@ -479,6 +545,7 @@ export function DeliveryProvider({ children }) {
         markPartnerNotificationRead,
         dismissPartnerNotification,
         loginDeliveryPartner,
+        loginDeliveryPartnerWithBackend,
         logoutDeliveryPartner,
         partnerProfile: state.partnerProfile,
         updatePartnerProfile,

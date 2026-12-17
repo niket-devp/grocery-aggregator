@@ -22,13 +22,13 @@ import {
   TagIcon,
   TruckIcon,
 } from '../../components/common/Icons';
-import { MOCK_CATEGORIES } from '../../data/mockData';
+import { STOREFRONT_CATEGORIES } from '../../constants/categories';
 import { MEASUREMENT_UNIT_OPTIONS } from '../../constants/units';
 import { usePincode } from '../../context/PincodeContext';
 import { useCustomer } from '../../context/CustomerContext';
 import { usePincodeProducts } from '../../hooks/usePincodeProducts';
 
-const CATEGORY_OPTIONS = MOCK_CATEGORIES.map((c) => ({ label: c.name, value: c.id }));
+const CATEGORY_OPTIONS = STOREFRONT_CATEGORIES.map((c) => ({ label: c.name, value: c.id }));
 const SORT_OPTIONS = [
   { label: 'Lowest Price (Nearby)', value: 'lowest_price' },
   { label: 'Relevance', value: 'relevance' },
@@ -56,15 +56,14 @@ function ProductsPage() {
   const [page, setPage] = useState(1);
   const [notifyFeedback, setNotifyFeedback] = useState('');
 
-  const { products, totalPages, totalItems, loading, isPreviewFallback, queryUrl } =
-    usePincodeProducts({
-      pincode,
-      q: appliedSearch,
-      category,
-      unit,
-      sort: sortBy,
-      page,
-    });
+  const { products, totalPages, totalItems, loading, error } = usePincodeProducts({
+    pincode,
+    q: appliedSearch,
+    category,
+    unit,
+    sort: sortBy,
+    page,
+  });
 
   const handleCategoryChange = (nextCategory) => {
     setCategory(nextCategory);
@@ -99,7 +98,7 @@ function ProductsPage() {
       <div className="grid grid-3">
         <StatCard
           label="Categories"
-          value={`${MOCK_CATEGORIES.length}`}
+          value={`${STOREFRONT_CATEGORIES.length}`}
           hint="Curated grocery aisles"
           icon={<LayersIcon size={16} />}
         />
@@ -131,7 +130,7 @@ function ProductsPage() {
           )}
         </div>
         <div className="grid grid-4">
-          {MOCK_CATEGORIES.map((item) => (
+          {STOREFRONT_CATEGORIES.map((item) => (
             <CategoryCard
               key={item.id}
               category={item}
@@ -224,17 +223,17 @@ function ProductsPage() {
           <EmptyState
             icon="📍"
             title="Enter your pincode to view products"
-            description="Products are loaded only for your delivery pincode from the backend. For UI preview, try pincode 411001 or 400001."
+            description="Enter your delivery pincode above to browse available groceries and lowest nearby prices."
           />
         ) : loading ? (
           <LoadingIndicator fullWidth label={`Searching products in ${pincode}...`} />
         ) : (
           <div className="stack-md">
-            {isPreviewFallback && (
+            {error && (
               <Notification
-                variant="info"
-                title={`UI Preview Entries for Pincode ${pincode}`}
-                message={`Backend query fired: GET ${queryUrl}. Showing sample validation products for ${pincode} until Express API is connected.`}
+                variant="danger"
+                title="Unable to Load Products"
+                message={error}
               />
             )}
 
@@ -270,7 +269,7 @@ function ProductsPage() {
             ) : (
               <EmptyState
                 title={`No products available in ${pincode}`}
-                description="No preview or backend entries found for this pincode or filter. Try sample pincode 411001 or 400001, or reset filters."
+                description="No products found for this pincode or filter. Try another nearby pincode or reset filters."
                 action={
                   (appliedSearch || category || unit) && (
                     <Button

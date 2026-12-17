@@ -1,7 +1,17 @@
 'use client';
 
 import { createContext, useContext, useMemo, useState } from 'react';
-import mockCustomerData from '../data/mockCustomerData.json';
+import { getAccessToken } from '../api/apiClient';
+import {
+  changePasswordApi,
+  forgotPasswordApi,
+  listNotificationsApi,
+  loginApi,
+  logoutApi,
+  markNotificationReadApi,
+  signupApi,
+  updateProfileApi,
+} from '../api/authApi';
 
 const CustomerContext = createContext(null);
 
@@ -28,12 +38,19 @@ export const REPLACE_STATUS_STEPS = [
   'replaced',
 ];
 
-export const SHOP_DELIVERY_PARTNERS = {
-  'Green Valley Mart': 'Rohan Verma',
-  'FreshBasket Hub': 'Amit Pawar',
-  'City Fresh Store': 'Suresh Nair',
-  'Marine Mart 400001': 'Kiran Desai',
-  'Colaba Fresh 400001': 'Deepak Patil',
+export const SHOP_DELIVERY_PARTNERS = {};
+
+const EMPTY_CUSTOMER = {
+  id: '',
+  name: '',
+  username: '',
+  email: '',
+  phone: '',
+  address: '',
+  photoUrl: '',
+  notificationsEnabled: true,
+  defaultPincode: '',
+  addresses: [],
 };
 
 const DELIVERED_EQUIVALENT_STATUSES = new Set([
@@ -46,8 +63,8 @@ const DELIVERED_EQUIVALENT_STATUSES = new Set([
   'replaced',
 ]);
 
-export function getDeliveryPartnerForShop(shopName) {
-  return SHOP_DELIVERY_PARTNERS[shopName] || 'Vikram Singh';
+export function getDeliveryPartnerForShop() {
+  return 'Auto-assigned upon acceptance';
 }
 
 function roundCurrency(value) {
@@ -99,14 +116,14 @@ const CUSTOMER_AUTH_KEY = 'freshcart-customer-auth';
 const CUSTOMER_NOTIFS_KEY = 'freshcart-customer-notifications';
 
 function loadAuthSession() {
-  const fallback = { customer: mockCustomerData.defaultCustomer, isAuthenticated: false };
+  const fallback = { customer: EMPTY_CUSTOMER, isAuthenticated: false };
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.sessionStorage?.getItem(CUSTOMER_AUTH_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     return {
-      customer: parsed.customer || mockCustomerData.defaultCustomer,
+      customer: parsed.customer || EMPTY_CUSTOMER,
       isAuthenticated: Boolean(parsed.isAuthenticated),
     };
   } catch {
@@ -131,8 +148,8 @@ export function CustomerProvider({ children }) {
   const [customer, setCustomer] = useState(initialAuth.customer);
   const [isAuthenticated, setIsAuthenticated] = useState(initialAuth.isAuthenticated);
   const [cartItems, setCartItems] = useState([]);
-  const [orders, setOrders] = useState(() => mockCustomerData.initialOrders);
-  const [ratings, setRatings] = useState(() => mockCustomerData.initialRatings);
+  const [orders, setOrders] = useState([]);
+  const [ratings, setRatings] = useState([]);
   const [customerNotifications, setCustomerNotifications] = useState(loadCustomerNotifications);
 
   const persistNotifications = (nextNotifications) => {
@@ -166,6 +183,59 @@ export function CustomerProvider({ children }) {
     persistAuth(nextCustomer, true);
   };
 
+  const mapBackendProfile = (profile, fallbackEmail = '') => ({
+    ...customer,
+    id: profile?.user_id || customer.id,
+    name: profile?.fullname || customer.name,
+    username: profile?.username || customer.username,
+    email: profile?.email || fallbackEmail || customer.email,
+    phone: profile?.phone || customer.phone,
+    address: profile?.address || customer.address,
+    photoUrl: profile?.photo || customer.photoUrl,
+    notificationsEnabled: profile?.notification_status ?? customer.notificationsEnabled,
+    defaultPincode: profile?.pincode || customer.defaultPincode,
+  });
+
+  const syncBackendNotifications = async () => {
+    if (!getAccessToken('customer')) return;
+    try {
+      const remote = await listNotificationsApi('customer');
+      const mapped = remote.map((n) => ({
+        id: n.id,
+        type: n.type || 'info',
+        title: n.title,
+        message: n.message,
+        productId: n.metadata?.shop_product_id || null,
+        username: n.metadata?.username || '',
+        password: n.metadata?.temporaryPassword || '',
+        createdAt: String(n.created_at || '').slice(0, 10),
+        read: Boolean(n.is_read),
+      }));
+      if (mapped.length > 0) {
+        persistNotifications(mapped);
+      }
+    } catch {
+      // Keep existing local notifications if offline
+    }
+  };
+
+  const loginCustomerWithBackend = async ({ identifier, email, password }) => {
+    const loginId = (identifier || email || '').trim();
+    try {
+      const data = await loginApi({ identifier: loginId, password, role: 'customer' });
+      const mapped = mapBackendProfile(data?.user, loginId);
+      persistAuth(mapped, true);
+      await syncBackendNotifications();
+      return { ok: true, mode: 'backend', user: mapped };
+    } catch (err) {
+      if (err?.isNetworkUnavailable) {
+        loginCustomer({ email: loginId });
+        return { ok: true, mode: 'mock' };
+      }
+      throw err;
+    }
+  };
+
   const registerCustomer = ({ name, email, phone }) => {
     const nextCustomer = {
       ...customer,
@@ -176,13 +246,89 @@ export function CustomerProvider({ children }) {
     persistAuth(nextCustomer, false);
   };
 
+  const registerCustomerWithBackend = async ({
+    name,
+    username,
+    email,
+    phone,
+    address = '',
+    pincode = '411001',
+    password,
+    confirmPassword,
+  }) => {
+    const parts = String(name || '').trim().split(/\s+/);
+    const firstName = parts[0] || 'FreshCart';
+    const lastName = parts.slice(1).join(' ') || 'User';
+    const generatedUsername =
+      username?.trim() ||
+      `${email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '').slice(0, 14)}_${String(Date.now()).slice(-4)}`;
+
+    try {
+      const data = await signupApi({
+        firstName,
+        lastName,
+        username: generatedUsername,
+        email: email.trim(),
+        phone: phone.replace(/\D/g, '').slice(-10),
+        address,
+        pincode,
+        password,
+        confirmPassword: confirmPassword ?? password,
+      });
+      registerCustomer({
+        name: data?.user?.fullname || name.trim(),
+        email: data?.user?.email || email.trim(),
+        phone: data?.user?.phone || phone.trim(),
+      });
+      return { ok: true, mode: 'backend' };
+    } catch (err) {
+      if (err?.isNetworkUnavailable) {
+        registerCustomer({ name, email, phone });
+        return { ok: true, mode: 'mock' };
+      }
+      throw err;
+    }
+  };
+
   const logoutCustomer = () => {
+    logoutApi('customer');
     persistAuth(customer, false);
   };
 
   const updateProfile = (updates) => {
     const nextCustomer = { ...customer, ...updates };
     persistAuth(nextCustomer, isAuthenticated);
+    if (getAccessToken('customer')) {
+      updateProfileApi(
+        {
+          fullname: nextCustomer.name,
+          phone: nextCustomer.phone,
+          address: nextCustomer.address,
+          photo: nextCustomer.photoUrl,
+          notificationStatus: nextCustomer.notificationsEnabled,
+          pincode: nextCustomer.defaultPincode || undefined,
+        },
+        'customer'
+      ).catch(() => {});
+    }
+  };
+
+  const changePasswordWithBackend = async ({ currentPassword, newPassword }) => {
+    if (!getAccessToken('customer')) return { ok: true, mode: 'mock' };
+    await changePasswordApi({ currentPassword, newPassword }, 'customer');
+    return { ok: true, mode: 'backend' };
+  };
+
+  const forgotPasswordWithBackend = async (email) => {
+    try {
+      await forgotPasswordApi(email);
+      return { ok: true, mode: 'backend' };
+    } catch (err) {
+      if (err?.isNetworkUnavailable) {
+        return { ok: true, mode: 'mock' };
+      }
+      throw err;
+    }
   };
 
   const addAddress = (newAddress) => {
@@ -531,6 +677,9 @@ export function CustomerProvider({ children }) {
     persistNotifications(
       customerNotifications.map((n) => (n.id === notifId ? { ...n, read: true } : n))
     );
+    if (getAccessToken('customer') && !String(notifId).startsWith('oos-')) {
+      markNotificationReadApi(notifId, 'customer').catch(() => {});
+    }
   };
 
   const dismissCustomerNotification = (notifId) => {
@@ -543,9 +692,14 @@ export function CustomerProvider({ children }) {
         customer,
         isAuthenticated,
         loginCustomer,
+        loginCustomerWithBackend,
         registerCustomer,
+        registerCustomerWithBackend,
         logoutCustomer,
         updateProfile,
+        changePasswordWithBackend,
+        forgotPasswordWithBackend,
+        syncBackendNotifications,
         addAddress,
         updateAddress,
         removeAddress,

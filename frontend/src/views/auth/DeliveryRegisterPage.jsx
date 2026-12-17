@@ -27,15 +27,15 @@ function DeliveryRegisterPage() {
   const submittedRequest = delivery?.submittedRequest;
   const isRequestApproved = submittedRequest?.status === 'active';
 
-  const [name, setName] = useState('Neha Rider');
-  const [mobile, setMobile] = useState('9876500099');
-  const [email, setEmail] = useState('neha@rider.in');
-  const [address, setAddress] = useState('Sector 8, Wakad Road');
-  const [city, setCity] = useState('Pune');
-  const [pincode, setPincode] = useState('411001');
+  const [name, setName] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [email, setEmail] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [pincode, setPincode] = useState('');
   const [vehicleType, setVehicleType] = useState('EV Scooter');
-  const [vehicleNumber, setVehicleNumber] = useState('MH-12-XY-9090');
-  const [licenseNumber, setLicenseNumber] = useState('MH12-20230099881');
+  const [vehicleNumber, setVehicleNumber] = useState('');
+  const [licenseNumber, setLicenseNumber] = useState('');
   const [photoName, setPhotoName] = useState('');
   const [documentName, setDocumentName] = useState('');
   const [errors, setErrors] = useState({});

@@ -20,7 +20,6 @@ export function usePincodeProducts({
     totalItems: 0,
     loading: false,
     error: null,
-    isPreviewFallback: false,
     queryUrl: '',
   });
 
@@ -32,7 +31,6 @@ export function usePincodeProducts({
         totalItems: 0,
         loading: false,
         error: null,
-        isPreviewFallback: false,
         queryUrl: '',
       });
       return undefined;
@@ -56,19 +54,17 @@ export function usePincodeProducts({
           totalItems: result.totalItems,
           loading: false,
           error: null,
-          isPreviewFallback: result.isPreviewFallback,
           queryUrl: result.url,
         });
       })
       .catch((err) => {
-        if (err.name === 'AbortError') return;
+        if (err?.name === 'AbortError') return;
         setState({
           products: [],
           totalPages: 1,
           totalItems: 0,
           loading: false,
-          error: err.message,
-          isPreviewFallback: false,
+          error: err?.message || 'Unable to load products.',
           queryUrl,
         });
       });

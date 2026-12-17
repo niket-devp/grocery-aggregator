@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import PageHeader from '../../components/common/PageHeader';
@@ -11,9 +11,10 @@ import RatingStars from '../../components/common/RatingStars';
 import Input from '../../components/common/Input';
 import Notification from '../../components/common/Notification';
 import EmptyState from '../../components/common/EmptyState';
+import LoadingIndicator from '../../components/common/LoadingIndicator';
 import OrderStatusStepper from '../../components/domain/OrderStatusStepper';
 import { ProductArtwork } from '../../components/domain/ProductArtwork';
-import { ALL_MOCK_PRODUCTS } from '../../data/mockData';
+import { fetchProductById } from '../../api/customerProductsApi';
 import { useCustomer } from '../../context/CustomerContext';
 
 function ProductDetailsPage() {
@@ -30,16 +31,37 @@ function ProductDetailsPage() {
     hasRequestedStockNotify,
   } = useCustomer();
 
-  const product = ALL_MOCK_PRODUCTS.find((item) => item.id === productId);
+  const [product, setProduct] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [selectedStars, setSelectedStars] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    fetchProductById(productId, controller.signal)
+      .then((res) => {
+        setProduct(res?.product || null);
+      })
+      .catch(() => {
+        setProduct(null);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+    return () => controller.abort();
+  }, [productId]);
+
+  if (loading) {
+    return <LoadingIndicator fullWidth label="Loading product details..." />;
+  }
 
   if (!product) {
     return (
       <EmptyState
         title="Product not found"
-        description="This grocery item could not be found in the mock catalog."
+        description="This grocery item could not be found."
         action={
           <Link href="/products">
             <Button>Back to Catalog</Button>

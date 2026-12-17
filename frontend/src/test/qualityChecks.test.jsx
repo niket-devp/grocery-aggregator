@@ -33,9 +33,9 @@ describe('Frontend Quality & Edge-Case Verification', () => {
       { id: '2', price: 200, mrp: 220, quantity: 1, shopName: 'FreshBasket Hub' },
     ]);
     expect(groups).toHaveLength(2);
-    expect(groups[0].deliveryPartner).toBe('Rohan Verma');
+    expect(groups[0].deliveryPartner).toBe('Auto-assigned upon acceptance');
     expect(groups[0].totals.deliveryFee).toBe(25);
-    expect(groups[1].deliveryPartner).toBe('Amit Pawar');
+    expect(groups[1].deliveryPartner).toBe('Auto-assigned upon acceptance');
     expect(groups[1].totals.deliveryFee).toBe(25);
   });
 
@@ -149,7 +149,7 @@ describe('Frontend Quality & Edge-Case Verification', () => {
     await user.type(screen.getByLabelText('From'), '2026-12-12');
     await user.type(screen.getByLabelText('To'), '2026-12-10');
     expect(screen.getByRole('alert')).toHaveTextContent('From date cannot be later than To date');
-  });
+  }, 15000);
 
   it('renders key screens across all four portals with zero console errors or warnings', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});

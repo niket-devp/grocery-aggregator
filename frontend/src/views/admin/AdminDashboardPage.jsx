@@ -98,7 +98,7 @@ function AdminDashboardPage() {
       </div>
 
       <div className="grid grid-2">
-        <Card title="Shopkeeper Gross Sales" subtitle="Aggregated mock revenue per shopkeeper.">
+        <Card title="Shopkeeper Gross Sales" subtitle="Aggregated revenue per shopkeeper.">
           <BarChart
             data={salesChartData}
             valueFormatter={(v) => `₹${v.toLocaleString('en-IN')}`}

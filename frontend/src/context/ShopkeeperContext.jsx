@@ -1,9 +1,27 @@
 'use client';
 
 import { createContext, useContext, useState } from 'react';
-import mockShopkeeperData from '../data/mockShopkeeperData.json';
 
 const ShopkeeperContext = createContext(null);
+
+const EMPTY_SHOP_PROFILE = {
+  shopName: '',
+  ownerName: '',
+  username: '',
+  email: '',
+  phone: '',
+  gstNumber: '',
+  address: '',
+  city: '',
+  pincode: '',
+  operatingHours: '',
+  photoName: '',
+  photoUrl: '',
+  documentName: '',
+  availability: 'active',
+  verificationStatus: 'pending',
+  notificationsEnabled: true,
+};
 
 export function getShopItemStockStatus(stock, threshold = 5) {
   if (stock <= 0) return 'out_of_stock';
@@ -12,14 +30,12 @@ export function getShopItemStockStatus(stock, threshold = 5) {
 }
 
 export function ShopkeeperProvider({ children }) {
-  const [shopProfile, setShopProfile] = useState(mockShopkeeperData.shopProfile);
-  const [commonCatalog] = useState(mockShopkeeperData.commonCatalog);
-  const [myProducts, setMyProducts] = useState(mockShopkeeperData.myProducts);
-  const [productRequests, setProductRequests] = useState(
-    mockShopkeeperData.productRequests
-  );
-  const [orders, setOrders] = useState(mockShopkeeperData.shopOrders);
-  const [salesHistory] = useState(mockShopkeeperData.salesHistory);
+  const [shopProfile, setShopProfile] = useState(EMPTY_SHOP_PROFILE);
+  const [commonCatalog] = useState([]);
+  const [myProducts, setMyProducts] = useState([]);
+  const [productRequests, setProductRequests] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [salesHistory] = useState([]);
 
   const registerShopDetails = (details) => {
     setShopProfile((prev) => ({

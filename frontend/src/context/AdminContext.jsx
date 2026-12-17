@@ -1,7 +1,25 @@
 'use client';
 
 import { createContext, useContext, useMemo, useState } from 'react';
-import mockAdminData from '../data/mockAdminData.json';
+import { ApiError, clearAccessToken, getAccessToken } from '../api/apiClient';
+import { changePasswordApi, loginApi, logoutApi, updateProfileApi } from '../api/authApi';
+
+const EMPTY_ADMIN_ACCOUNT = {
+  id: '',
+  name: '',
+  username: '',
+  email: '',
+  phone: '',
+  address: '',
+  photoUrl: '',
+  notificationsEnabled: true,
+};
+
+const DEFAULT_MARGINS = {
+  platformPercent: 10,
+  shopkeeperPercent: 80,
+  deliveryPercent: 10,
+};
 
 const AdminContext = createContext(null);
 
@@ -34,30 +52,30 @@ export function getProductAccessStatus(product) {
 const ADMIN_AUTH_KEY = 'freshcart-admin-auth';
 
 export function AdminProvider({ children }) {
-  const [adminUser, setAdminUser] = useState(mockAdminData.adminAccount);
+  const [adminUser, setAdminUser] = useState(EMPTY_ADMIN_ACCOUNT);
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => {
     if (typeof window === 'undefined') return false;
     return window.sessionStorage?.getItem(ADMIN_AUTH_KEY) === 'true';
   });
 
-  const [products, setProducts] = useState(mockAdminData.masterProducts);
-  const [permissionRequests, setPermissionRequests] = useState(
-    mockAdminData.permissionRequests
-  );
-  const [rawInventory] = useState(mockAdminData.shopInventory);
+  const [products, setProducts] = useState([]);
+  const [permissionRequests, setPermissionRequests] = useState([]);
+  const [rawInventory] = useState([]);
   const [dismissedAlertIds, setDismissedAlertIds] = useState([]);
-  const [orders] = useState(mockAdminData.adminOrders);
-  const [margins, setMargins] = useState(mockAdminData.margins);
-  const [categoryMargins, setCategoryMargins] = useState(
-    mockAdminData.categoryMargins || {}
-  );
-  const [salesEntries] = useState(mockAdminData.salesEntries);
+  const [orders] = useState([]);
+  const [margins, setMargins] = useState(DEFAULT_MARGINS);
+  const [categoryMargins, setCategoryMargins] = useState({});
+  const [salesEntries] = useState([]);
 
-  const loginAdmin = ({ email, name }) => {
+  const loginAdmin = ({ email, name, username, phone, address, photoUrl }) => {
     setAdminUser((prev) => ({
       ...prev,
       name: name || prev.name,
+      username: username || prev.username,
       email: email || prev.email,
+      phone: phone || prev.phone,
+      address: address || prev.address,
+      photoUrl: photoUrl ?? prev.photoUrl,
     }));
     setIsAdminAuthenticated(true);
     try {
@@ -67,7 +85,34 @@ export function AdminProvider({ children }) {
     }
   };
 
+  const loginAdminWithBackend = async ({ identifier, email, password }) => {
+    const loginId = (identifier || email || '').trim();
+    try {
+      const data = await loginApi({ identifier: loginId, password, role: 'admin' });
+      if (data?.user?.role !== 'admin') {
+        clearAccessToken('admin');
+        throw new ApiError('Access denied: this account does not have Admin role.', 403, 'FORBIDDEN_ROLE');
+      }
+      loginAdmin({
+        email: data.user.email,
+        name: data.user.fullname,
+        username: data.user.username,
+        phone: data.user.phone,
+        address: data.user.address,
+        photoUrl: data.user.photo,
+      });
+      return { ok: true, mode: 'backend' };
+    } catch (err) {
+      if (err?.isNetworkUnavailable) {
+        loginAdmin({ email: loginId });
+        return { ok: true, mode: 'mock' };
+      }
+      throw err;
+    }
+  };
+
   const logoutAdmin = () => {
+    logoutApi('admin');
     setIsAdminAuthenticated(false);
     try {
       window.sessionStorage?.removeItem(ADMIN_AUTH_KEY);
@@ -78,6 +123,24 @@ export function AdminProvider({ children }) {
 
   const updateAdminProfile = (updates) => {
     setAdminUser((prev) => ({ ...prev, ...updates }));
+    if (getAccessToken('admin')) {
+      updateProfileApi(
+        {
+          fullname: updates.name,
+          phone: updates.phone,
+          address: updates.address,
+          photo: updates.photoUrl,
+          notificationStatus: updates.notificationsEnabled,
+        },
+        'admin'
+      ).catch(() => {});
+    }
+  };
+
+  const changeAdminPassword = async ({ currentPassword, newPassword }) => {
+    if (!getAccessToken('admin')) return { ok: true, mode: 'mock' };
+    await changePasswordApi({ currentPassword, newPassword }, 'admin');
+    return { ok: true, mode: 'backend' };
   };
 
   const addProduct = ({
@@ -270,8 +333,10 @@ export function AdminProvider({ children }) {
         adminUser,
         isAdminAuthenticated,
         loginAdmin,
+        loginAdminWithBackend,
         logoutAdmin,
         updateAdminProfile,
+        changeAdminPassword,
         products,
         addProduct,
         updateProduct,
