@@ -16,8 +16,9 @@ function DeliveryLoginPage() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
     if (!identifier.trim()) {
@@ -32,14 +33,22 @@ function DeliveryLoginPage() {
       return;
     }
 
-    const result = delivery?.loginDeliveryPartner({
-      identifier: identifier.trim(),
-      password: password.trim(),
-    });
+    setSubmitting(true);
+    const result = delivery?.loginDeliveryPartnerWithBackend
+      ? await delivery.loginDeliveryPartnerWithBackend({
+          identifier: identifier.trim(),
+          password: password.trim(),
+        })
+      : delivery?.loginDeliveryPartner({
+          identifier: identifier.trim(),
+          password: password.trim(),
+        });
+    setSubmitting(false);
 
     if (result?.reason === 'invalid_password') {
       setErrors({
         password:
+          result.error ||
           'Invalid password. Check your Notifications section for the generated password.',
       });
       return;
@@ -59,7 +68,7 @@ function DeliveryLoginPage() {
         <div className="stack-md">
           <Notification
             variant="info"
-            message="Approved delivery partners receive Username & Password in Notifications. Demo pre-approved email: rohan.verma@freshcart.in."
+            message="Approved delivery partners receive their Username and Password in Notifications once verified by Admin."
           />
 
           <form className="stack-md" onSubmit={handleSubmit} noValidate autoComplete="off">
@@ -83,7 +92,7 @@ function DeliveryLoginPage() {
               error={errors.password}
               required
             />
-            <Button type="submit" fullWidth>
+            <Button type="submit" fullWidth loading={submitting}>
               Sign In to Delivery Panel
             </Button>
           </form>

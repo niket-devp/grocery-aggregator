@@ -39,6 +39,7 @@ function ProfilePage() {
     orders,
     ratings,
     updateProfile,
+    changePasswordWithBackend,
     addAddress,
     updateAddress,
     removeAddress,
@@ -200,6 +201,7 @@ function ProfilePage() {
 
       <ProfilePanel
         profile={customer}
+        role="customer"
         isAuthenticated={isAuthenticated}
         loginPath="/login"
         onSaveProfile={(payload) =>
@@ -208,6 +210,7 @@ function ProfilePage() {
             defaultPincode: defaultPincode.trim(),
           })
         }
+        onChangePassword={changePasswordWithBackend}
         onToggleNotifications={(checked) =>
           updateProfile({ notificationsEnabled: checked })
         }

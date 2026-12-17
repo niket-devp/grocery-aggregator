@@ -16,8 +16,9 @@ function AdminLoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
     if (!email.trim() || !email.includes('@')) {
@@ -33,10 +34,19 @@ function AdminLoginPage() {
     }
 
     setErrors({});
-    if (admin) {
-      admin.loginAdmin({ email: email.trim() });
+    setSubmitting(true);
+    try {
+      if (admin?.loginAdminWithBackend) {
+        await admin.loginAdminWithBackend({ email: email.trim(), password });
+      } else if (admin) {
+        admin.loginAdmin({ email: email.trim() });
+      }
+      router.push('/admin');
+    } catch (err) {
+      setErrors({ form: err.message || 'Admin login failed.' });
+    } finally {
+      setSubmitting(false);
     }
-    router.push('/admin');
   };
 
   return (
@@ -47,10 +57,14 @@ function AdminLoginPage() {
         subtitle="Sign in to manage shopkeepers, catalog, inventory, orders, margins, and reports."
       >
         <div className="stack-md">
-          <Notification
-            variant="info"
-            message="Mock Admin Login: enter any email and a 6+ character password."
-          />
+          {errors.form ? (
+            <Notification variant="danger" message={errors.form} onDismiss={() => setErrors({})} />
+          ) : (
+            <Notification
+              variant="info"
+              message="Sign in with an authorized FreshCart Administrator account."
+            />
+          )}
 
           <form className="stack-md" onSubmit={handleSubmit} noValidate autoComplete="off">
             <Input
@@ -73,7 +87,7 @@ function AdminLoginPage() {
               error={errors.password}
               required
             />
-            <Button type="submit" fullWidth>
+            <Button type="submit" fullWidth loading={submitting}>
               Sign In to Admin Panel
             </Button>
           </form>

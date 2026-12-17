@@ -5,7 +5,8 @@ import ProfilePanel from '../../components/domain/ProfilePanel';
 import { useAdmin } from '../../context/AdminContext';
 
 function AdminProfilePage() {
-  const { adminUser, isAdminAuthenticated, updateAdminProfile, logoutAdmin } = useAdmin();
+  const { adminUser, isAdminAuthenticated, updateAdminProfile, changeAdminPassword, logoutAdmin } =
+    useAdmin();
 
   return (
     <div className="stack-lg">
@@ -16,9 +17,11 @@ function AdminProfilePage() {
 
       <ProfilePanel
         profile={adminUser}
+        role="admin"
         isAuthenticated={isAdminAuthenticated}
         loginPath="/admin/login"
         onSaveProfile={(payload) => updateAdminProfile(payload)}
+        onChangePassword={changeAdminPassword}
         onToggleNotifications={(checked) =>
           updateAdminProfile({ notificationsEnabled: checked })
         }

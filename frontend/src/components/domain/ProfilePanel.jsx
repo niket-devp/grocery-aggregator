@@ -8,6 +8,8 @@ import Button from '../common/Button';
 import Modal from '../common/Modal';
 import Notification from '../common/Notification';
 import StatusBadge from '../common/StatusBadge';
+import { getAccessToken } from '../../api/apiClient';
+import { uploadFileApi } from '../../api/uploadApi';
 import './ProfilePanel.css';
 
 function normalizeTenDigitContact(value) {
@@ -28,9 +30,11 @@ function getInitials(name) {
 
 function ProfilePanel({
   profile,
+  role = 'customer',
   isAuthenticated = false,
   loginPath = '/login',
   onSaveProfile,
+  onChangePassword,
   onToggleNotifications,
   onLogout,
   extraValidate,
@@ -77,10 +81,21 @@ function ProfilePanel({
     }
   }, [profile, isEditing]);
 
-  const handlePhotoUpload = (event) => {
+  const handlePhotoUpload = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
     setPhotoName(file.name);
+    if (getAccessToken(role)) {
+      try {
+        const uploaded = await uploadFileApi({ folder: 'avatars', file, role });
+        if (uploaded?.publicUrl) {
+          setPhotoUrl(uploaded.publicUrl);
+          return;
+        }
+      } catch {
+        // Fallback to local preview when upload API is unreachable
+      }
+    }
     if (typeof FileReader !== 'undefined') {
       const reader = new FileReader();
       reader.onload = () => {
@@ -146,7 +161,7 @@ function ProfilePanel({
     setFeedback(`Notifications ${checked ? 'enabled' : 'muted'}.`);
   };
 
-  const handlePasswordSubmit = (event) => {
+  const handlePasswordSubmit = async (event) => {
     event.preventDefault();
     if (!currentPassword.trim()) {
       setPasswordError('Enter your current password');
@@ -159,6 +174,15 @@ function ProfilePanel({
     if (newPassword !== confirmPassword) {
       setPasswordError('New password and confirmation do not match');
       return;
+    }
+
+    if (onChangePassword) {
+      try {
+        await onChangePassword({ currentPassword, newPassword });
+      } catch (err) {
+        setPasswordError(err.message || 'Unable to update password.');
+        return;
+      }
     }
 
     setPasswordError('');

@@ -12,12 +12,13 @@ import './AuthPages.css';
 
 function ShopkeeperLoginPage() {
   const router = useRouter();
-  const { loginShopkeeper } = useShopAccess();
+  const { loginShopkeeper, loginShopkeeperWithBackend } = useShopAccess();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
     if (!identifier.trim()) {
@@ -32,14 +33,23 @@ function ShopkeeperLoginPage() {
       return;
     }
 
-    const result = loginShopkeeper({
-      identifier: identifier.trim(),
-      password: password.trim(),
-    });
+    setSubmitting(true);
+    const result = loginShopkeeperWithBackend
+      ? await loginShopkeeperWithBackend({
+          identifier: identifier.trim(),
+          password: password.trim(),
+        })
+      : loginShopkeeper({
+          identifier: identifier.trim(),
+          password: password.trim(),
+        });
+    setSubmitting(false);
 
     if (result.reason === 'invalid_password') {
       setErrors({
-        password: 'Invalid password. Check your Notifications section for the generated password.',
+        password:
+          result.error ||
+          'Invalid password. Check your Notifications section for the generated password.',
       });
       return;
     }
@@ -58,7 +68,7 @@ function ShopkeeperLoginPage() {
         <div className="stack-md">
           <Notification
             variant="info"
-            message="Approved shopkeepers receive their Username & Password in Notifications. Demo pre-approved email: ramesh@greenvalleymart.in."
+            message="Approved shopkeepers receive their Username and Password in Notifications once verified by Admin."
           />
 
           <form className="stack-md" onSubmit={handleSubmit} noValidate autoComplete="off">
@@ -82,7 +92,7 @@ function ShopkeeperLoginPage() {
               error={errors.password}
               required
             />
-            <Button type="submit" fullWidth>
+            <Button type="submit" fullWidth loading={submitting}>
               Sign In to Shopkeeper Panel
             </Button>
           </form>
