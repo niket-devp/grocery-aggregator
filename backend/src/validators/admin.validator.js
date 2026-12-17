@@ -65,3 +65,71 @@ export function validateMarginPayload(body) {
   }
   return null;
 }
+
+export function validateAdminShopkeeperPayload(body, isUpdate = false) {
+  if (!isUpdate) {
+    if (!String(body.shopName || '').trim() || !String(body.ownerName || '').trim()) {
+      return 'shopName and ownerName are required.';
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email || '').trim())) {
+      return 'A valid shopkeeper email is required.';
+    }
+    const digits = String(body.phone || '').replace(/\D/g, '');
+    if (digits.length < 10 || digits.length > 15) {
+      return 'A valid 10-to-15 digit phone number is required.';
+    }
+    if (!String(body.address || '').trim() || !String(body.city || '').trim()) {
+      return 'address and city are required.';
+    }
+    if (!/^\d{6,10}$/.test(String(body.pincode || '').trim())) {
+      return 'A valid 6-digit pincode is required.';
+    }
+  }
+  if (body.status !== undefined && !ACCOUNT_STATUSES.includes(body.status)) {
+    return `Status must be one of: ${ACCOUNT_STATUSES.join(', ')}.`;
+  }
+  if (body.pincode !== undefined && !/^\d{6,10}$/.test(String(body.pincode || '').trim())) {
+    return 'A valid 6-digit pincode is required.';
+  }
+  if (body.phone !== undefined) {
+    const digits = String(body.phone || '').replace(/\D/g, '');
+    if (digits.length < 10 || digits.length > 15) {
+      return 'Phone number must have 10 to 15 digits.';
+    }
+  }
+  return null;
+}
+
+export function validateAdminDeliveryPartnerPayload(body, isUpdate = false) {
+  if (!isUpdate) {
+    if (!String(body.name || '').trim()) {
+      return 'Delivery partner name is required.';
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email || '').trim())) {
+      return 'A valid delivery partner email is required.';
+    }
+    const digits = String(body.phone || '').replace(/\D/g, '');
+    if (digits.length < 10 || digits.length > 15) {
+      return 'A valid 10-to-15 digit phone number is required.';
+    }
+    if (!String(body.city || '').trim()) {
+      return 'city / zone is required.';
+    }
+    if (!/^\d{6,10}$/.test(String(body.pincode || '').trim())) {
+      return 'A valid 6-digit pincode is required.';
+    }
+  }
+  if (body.status !== undefined && !ACCOUNT_STATUSES.includes(body.status)) {
+    return `Status must be one of: ${ACCOUNT_STATUSES.join(', ')}.`;
+  }
+  if (body.pincode !== undefined && !/^\d{6,10}$/.test(String(body.pincode || '').trim())) {
+    return 'A valid 6-digit pincode is required.';
+  }
+  if (body.phone !== undefined) {
+    const digits = String(body.phone || '').replace(/\D/g, '');
+    if (digits.length < 10 || digits.length > 15) {
+      return 'Phone number must have 10 to 15 digits.';
+    }
+  }
+  return null;
+}

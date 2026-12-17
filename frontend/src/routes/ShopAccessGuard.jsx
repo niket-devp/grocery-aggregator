@@ -13,17 +13,18 @@ function ShopAccessGuard({ children }) {
   const {
     isShopkeeperAuthenticated,
     isShopkeeperApproved,
+    shopHydrated,
     loggedInShop,
     logoutShopkeeper,
   } = useShopAccess();
 
   useEffect(() => {
-    if (!isShopkeeperAuthenticated) {
+    if (shopHydrated && !isShopkeeperAuthenticated) {
       router.replace('/shopkeeper/login');
     }
-  }, [isShopkeeperAuthenticated, router]);
+  }, [shopHydrated, isShopkeeperAuthenticated, router]);
 
-  if (!isShopkeeperAuthenticated) {
+  if (!shopHydrated || !isShopkeeperAuthenticated) {
     return null;
   }
 

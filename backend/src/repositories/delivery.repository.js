@@ -33,7 +33,11 @@ export async function findAvailablePartnerInZone(supabase, pincode) {
 
 export async function insertDeliveryPartner(supabase, payload) {
   return unwrapSupabase(
-    await supabase.from('delivery_partners').insert(payload).select().single()
+    await supabase
+      .from('delivery_partners')
+      .insert(payload)
+      .select('*, users!delivery_partners_user_id_fkey(fullname, email, phone, address)')
+      .single()
   );
 }
 
@@ -43,10 +47,14 @@ export async function updateDeliveryPartnerById(supabase, partnerId, updates) {
       .from('delivery_partners')
       .update(updates)
       .eq('id', partnerId)
-      .select()
+      .select('*, users!delivery_partners_user_id_fkey(fullname, email, phone, address)')
       .single(),
     'Delivery partner not found.'
   );
+}
+
+export async function deleteDeliveryPartnerById(supabase, partnerId) {
+  unwrapSupabase(await supabase.from('delivery_partners').delete().eq('id', partnerId));
 }
 
 export async function insertDeliveryAssignment(supabase, payload) {

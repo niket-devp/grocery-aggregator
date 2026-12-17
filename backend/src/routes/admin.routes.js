@@ -5,6 +5,8 @@ import { requireAuth, requireRole } from '../middleware/auth.middleware.js';
 import { validateRequest } from '../middleware/validate.middleware.js';
 import {
   validateAccountStatus,
+  validateAdminDeliveryPartnerPayload,
+  validateAdminShopkeeperPayload,
   validateApprovalStatus,
   validateMarginPayload,
   validateMasterProductPayload,
@@ -17,6 +19,16 @@ const router = Router();
 router.use(requireAuth, requireRole(ROLES.ADMIN));
 
 router.get('/shopkeepers', adminController.listShopkeepers);
+router.post(
+  '/shopkeepers',
+  validateRequest((body) => validateAdminShopkeeperPayload(body, false)),
+  adminController.createShopkeeper
+);
+router.patch(
+  '/shopkeepers/:shopId',
+  validateRequest((body) => validateAdminShopkeeperPayload(body, true)),
+  adminController.updateShopkeeper
+);
 router.patch(
   '/shopkeepers/:shopId/status',
   validateRequest(validateAccountStatus),
@@ -51,6 +63,7 @@ router.put(
   validateRequest(validatePincodeRulePayload),
   adminController.setProductPincodeRule
 );
+router.delete('/products/:productId/pincode-rules/:pincode', adminController.deleteProductPincodeRule);
 
 router.get('/pincode-neighbors', adminController.listPincodeNeighbors);
 router.post(
@@ -80,11 +93,22 @@ router.post('/orders/:orderId/reassign', adminController.reassignOrder);
 router.post('/orders/:orderId/assign-delivery', adminController.assignDelivery);
 
 router.get('/delivery-partners', adminController.listDeliveryPartners);
+router.post(
+  '/delivery-partners',
+  validateRequest((body) => validateAdminDeliveryPartnerPayload(body, false)),
+  adminController.createDeliveryPartner
+);
+router.patch(
+  '/delivery-partners/:partnerId',
+  validateRequest((body) => validateAdminDeliveryPartnerPayload(body, true)),
+  adminController.updateDeliveryPartner
+);
 router.patch(
   '/delivery-partners/:partnerId/status',
   validateRequest(validateAccountStatus),
   adminController.updateDeliveryPartnerStatus
 );
+router.delete('/delivery-partners/:partnerId', adminController.deleteDeliveryPartner);
 
 router.get('/margins', adminController.listMargins);
 router.put('/margins', validateRequest(validateMarginPayload), adminController.saveMargin);

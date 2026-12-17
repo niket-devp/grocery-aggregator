@@ -750,21 +750,28 @@ describe('Admin Routes & Screens', () => {
 });
 
 describe('Shopkeeper Access Gate & Routes', () => {
-  it('redirects /shopkeeper to /shopkeeper/login when not logged in and shows Access Restricted for unapproved accounts', async () => {
+  it('redirects /shopkeeper to /shopkeeper/login when not logged in, blocks email login, and shows Access Restricted for unapproved usernames', async () => {
     const user = userEvent.setup();
     const unauth = renderRoute('/shopkeeper');
     expect(screen.getByRole('heading', { name: 'Shopkeeper Sign In' })).toBeInTheDocument();
     unauth.unmount();
 
     renderRoute('/shopkeeper/login');
-    await user.type(screen.getByLabelText(/Shopkeeper Username or Email/), 'unknown@shop.in');
+    await user.type(screen.getByLabelText(/Shopkeeper Username/), 'unknown@shop.in');
     await user.type(screen.getByLabelText(/Password/), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign In to Shopkeeper Panel' }));
+    expect(
+      screen.getByText('Sign in with your assigned Shopkeeper username only (email is not allowed).')
+    ).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/Shopkeeper Username/));
+    await user.type(screen.getByLabelText(/Shopkeeper Username/), 'unknown_shop');
     await user.click(screen.getByRole('button', { name: 'Sign In to Shopkeeper Panel' }));
 
     expect(screen.getByRole('heading', { name: 'Shopkeeper Access Restricted' })).toBeInTheDocument();
   });
 
-  it('delivers username and password in Notifications after Admin approval and unlocks /shopkeeper on login', async () => {
+  it('delivers username and password in Notifications after Admin approval, renders distinct layouts, and unlocks /shopkeeper ONLY with generated username', async () => {
     const user = userEvent.setup();
 
     const custLogin = renderRoute('/login?redirect=/register-shop');
@@ -790,15 +797,27 @@ describe('Shopkeeper Access Gate & Routes', () => {
 
     const notifView = renderRoute('/notifications');
     expect(screen.getByText('Shop Approved — Kiran Mart')).toBeInTheDocument();
+    expect(
+      notifView.container.querySelector('[data-notification-layout="credentials"]')
+    ).toBeInTheDocument();
     const usernameValue = screen.getByText(/^shop_kiranowner_/).textContent;
     const passwordValue = screen.getByText(/^Fresh@/).textContent;
     notifView.unmount();
 
-    renderRoute('/shopkeeper/login');
-    await user.type(screen.getByLabelText(/Shopkeeper Username or Email/), usernameValue);
+    const loginView = renderRoute('/shopkeeper/login');
+    // Email address must be blocked even for an approved shop
+    await user.type(screen.getByLabelText(/Shopkeeper Username/), 'kiran@mart.in');
     await user.type(screen.getByLabelText(/Password/), passwordValue);
     await user.click(screen.getByRole('button', { name: 'Sign In to Shopkeeper Panel' }));
+    expect(
+      screen.getByText('Sign in with your assigned Shopkeeper username only (email is not allowed).')
+    ).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/Shopkeeper Username/));
+    await user.type(screen.getByLabelText(/Shopkeeper Username/), usernameValue);
+    await user.click(screen.getByRole('button', { name: 'Sign In to Shopkeeper Panel' }));
     expect(screen.getByRole('heading', { name: 'Shopkeeper Dashboard' })).toBeInTheDocument();
+    loginView.unmount();
   });
 
   it.each([

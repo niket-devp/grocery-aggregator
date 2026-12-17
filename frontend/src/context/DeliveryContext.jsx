@@ -1,6 +1,13 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createAdminDeliveryPartnerApi,
+  deleteAdminDeliveryPartnerApi,
+  getAdminDeliveryPartnersApi,
+  updateAdminDeliveryPartnerApi,
+  updateAdminDeliveryPartnerStatusApi,
+} from '../api/adminApi';
 import { clearAccessToken, getAccessToken } from '../api/apiClient';
 import { loginApi, logoutApi } from '../api/authApi';
 
@@ -37,8 +44,8 @@ function buildPartnerCredentials(item) {
   };
 }
 
-function loadDeliveryState() {
-  const fallback = {
+function getDefaultDeliveryState() {
+  return {
     partnerProfile: EMPTY_PARTNER_PROFILE,
     partnerRequests: [],
     submittedRequestId: null,
@@ -47,6 +54,10 @@ function loadDeliveryState() {
     assignedOrders: [],
     completedOrders: [],
   };
+}
+
+function loadDeliveryState() {
+  const fallback = getDefaultDeliveryState();
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.sessionStorage?.getItem(DELIVERY_STATE_KEY);
@@ -69,7 +80,13 @@ function loadDeliveryState() {
 }
 
 export function DeliveryProvider({ children }) {
-  const [state, setState] = useState(loadDeliveryState);
+  const [state, setState] = useState(getDefaultDeliveryState);
+  const [deliveryHydrated, setDeliveryHydrated] = useState(false);
+
+  useEffect(() => {
+    setState(loadDeliveryState());
+    setDeliveryHydrated(true);
+  }, []);
 
   const persistState = (nextState) => {
     setState(nextState);
@@ -79,6 +96,31 @@ export function DeliveryProvider({ children }) {
       // Ignore storage errors
     }
   };
+
+  const [adminPartnersLoading, setAdminPartnersLoading] = useState(false);
+
+  const refreshAdminDeliveryPartners = useCallback(async (statusFilter = '') => {
+    if (!getAccessToken('admin')) return { ok: true, mode: 'mock' };
+    setAdminPartnersLoading(true);
+    try {
+      const deliveryPartners = await getAdminDeliveryPartnersApi(statusFilter);
+      setState((prev) => {
+        const nextState = { ...prev, partnerRequests: deliveryPartners };
+        try {
+          window.sessionStorage?.setItem(DELIVERY_STATE_KEY, JSON.stringify(nextState));
+        } catch {
+          // Ignore storage errors
+        }
+        return nextState;
+      });
+      return { ok: true, mode: 'backend', deliveryPartners };
+    } catch (err) {
+      if (err?.isNetworkUnavailable) return { ok: true, mode: 'mock' };
+      return { ok: false, error: err?.message || 'Failed to load delivery partners.' };
+    } finally {
+      setAdminPartnersLoading(false);
+    }
+  }, []);
 
   const applyApprovalWithNotification = (requests, notifications, id, updates = {}) => {
     let generatedNotification = null;
@@ -169,7 +211,24 @@ export function DeliveryProvider({ children }) {
     return newEntry;
   };
 
-  const approvePartnerRequest = (id) => {
+  const approvePartnerRequest = async (id) => {
+    if (getAccessToken('admin')) {
+      try {
+        const updated = await updateAdminDeliveryPartnerStatusApi(id, 'active');
+        persistState({
+          ...state,
+          partnerRequests: state.partnerRequests.map((item) =>
+            item.id === id ? updated : item
+          ),
+        });
+        return { ok: true, partner: updated };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not approve delivery partner.' };
+        }
+      }
+    }
+
     const { nextRequests, nextNotifications } = applyApprovalWithNotification(
       state.partnerRequests,
       state.partnerNotifications,
@@ -181,9 +240,40 @@ export function DeliveryProvider({ children }) {
       partnerRequests: nextRequests,
       partnerNotifications: nextNotifications,
     });
+    return { ok: true };
   };
 
-  const updatePartnerRequest = (id, updates) => {
+  const updatePartnerRequest = async (id, updates) => {
+    if (getAccessToken('admin')) {
+      try {
+        const isStatusOnly =
+          Object.keys(updates).length === 1 && updates.status !== undefined;
+        const updated = isStatusOnly
+          ? await updateAdminDeliveryPartnerStatusApi(id, updates.status)
+          : await updateAdminDeliveryPartnerApi(id, {
+              name: updates.name,
+              phone: updates.phone,
+              city: updates.city,
+              pincode: updates.pincode,
+              vehicleType: updates.vehicleType,
+              vehicleNumber: updates.vehicleNumber,
+              licenseNumber: updates.licenseNumber,
+              status: updates.status,
+            });
+        persistState({
+          ...state,
+          partnerRequests: state.partnerRequests.map((item) =>
+            item.id === id ? updated : item
+          ),
+        });
+        return { ok: true, partner: updated };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not update delivery partner.' };
+        }
+      }
+    }
+
     const { nextRequests, nextNotifications } = applyApprovalWithNotification(
       state.partnerRequests,
       state.partnerNotifications,
@@ -195,40 +285,82 @@ export function DeliveryProvider({ children }) {
       partnerRequests: nextRequests,
       partnerNotifications: nextNotifications,
     });
+    return { ok: true };
   };
 
-  const addPartnerDirect = ({
+  const addPartnerDirect = async ({
     name,
     email = '',
     phone = '',
     city,
+    pincode = '',
     vehicleType = 'EV Scooter',
     vehicleNumber = '',
+    licenseNumber = '',
+    status = 'active',
   }) => {
+    if (getAccessToken('admin')) {
+      try {
+        const { deliveryPartner, tempPassword } = await createAdminDeliveryPartnerApi({
+          name: name.trim(),
+          email: email.trim(),
+          phone,
+          city: city.trim(),
+          pincode: pincode.trim(),
+          vehicleType,
+          vehicleNumber: vehicleNumber.trim(),
+          licenseNumber: licenseNumber.trim(),
+          status,
+        });
+        persistState({
+          ...state,
+          partnerRequests: [deliveryPartner, ...state.partnerRequests],
+        });
+        return { ok: true, partner: deliveryPartner, tempPassword };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not add delivery partner.' };
+        }
+      }
+    }
+
     const entry = {
       id: `dp-${Date.now()}`,
       name: name.trim(),
       email: email.trim().toLowerCase(),
       phone: String(phone).replace(/\D/g, '').slice(-10),
       city: city.trim(),
+      pincode: pincode.trim(),
       vehicleType,
       vehicleNumber: vehicleNumber.trim().toUpperCase(),
-      status: 'active',
+      licenseNumber: licenseNumber.trim().toUpperCase(),
+      status: status || 'active',
     };
     persistState({
       ...state,
       partnerRequests: [entry, ...state.partnerRequests],
     });
-    return entry;
+    return { ok: true, partner: entry };
   };
 
-  const removePartnerRequest = (id) => {
+  const removePartnerRequest = async (id) => {
+    if (getAccessToken('admin')) {
+      try {
+        await deleteAdminDeliveryPartnerApi(id);
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not remove delivery partner.' };
+        }
+      }
+    }
+
     persistState({
       ...state,
       partnerRequests: state.partnerRequests.filter((item) => item.id !== id),
       submittedRequestId:
         state.submittedRequestId === id ? null : state.submittedRequestId,
     });
+    return { ok: true };
   };
 
   const markPartnerNotificationRead = (notifId) => {
@@ -536,7 +668,10 @@ export function DeliveryProvider({ children }) {
         loggedInPartner,
         isDeliveryAuthenticated,
         isDeliveryApproved,
+        deliveryHydrated,
         partnerNotifications: state.partnerNotifications,
+        adminPartnersLoading,
+        refreshAdminDeliveryPartners,
         submitDeliveryRequest,
         approvePartnerRequest,
         updatePartnerRequest,

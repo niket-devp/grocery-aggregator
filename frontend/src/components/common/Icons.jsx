@@ -272,6 +272,16 @@ export function ClipboardListIcon({ size = 16 }) {
   );
 }
 
+export function KeyIcon({ size = 16 }) {
+  return (
+    <Svg size={size}>
+      <circle cx="7.5" cy="15.5" r="4.5" />
+      <path d="m21 2-9.6 9.6" />
+      <path d="m15.5 7.5 3 3L22 7l-3-3" />
+    </Svg>
+  );
+}
+
 export function getNavIconForRoute(path = '') {
   if (path === '/admin' || path === '/shopkeeper' || path === '/delivery' || path === '/') {
     return <DashboardIcon size={16} />;

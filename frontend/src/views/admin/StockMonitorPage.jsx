@@ -19,17 +19,31 @@ const STOCK_STATUS_OPTIONS = [
 ];
 
 function StockMonitorPage() {
-  const { inventory } = useAdmin();
+  const { inventory, sentAlertInventoryIds = [], sendLowStockAlertToShop } = useAdmin();
   const shopAccess = useShopkeeperAccess();
   const [shopFilter, setShopFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState(null);
 
-  const sentAlertIds = new Set(
-    (shopAccess?.shopStockAlerts || []).map((alert) => alert.inventoryId)
-  );
+  const sentAlertIds = new Set([
+    ...sentAlertInventoryIds,
+    ...(shopAccess?.shopStockAlerts || []).map((alert) => alert.inventoryId),
+  ]);
 
-  const handleSendAlert = (row) => {
+  const handleSendAlert = async (row) => {
+    const res = await sendLowStockAlertToShop({
+      inventoryId: row.id,
+      shopId: row.shopId,
+      shopName: row.shopName,
+      product: row.product,
+      stock: row.stock,
+      threshold: row.threshold,
+      status: row.status,
+    });
+    if (res?.ok === false) {
+      setFeedback({ variant: 'danger', text: res.error || 'Could not send low-stock alert.' });
+      return;
+    }
     shopAccess?.sendShopLowStockAlert({
       inventoryId: row.id,
       shopName: row.shopName,
@@ -38,7 +52,10 @@ function StockMonitorPage() {
       threshold: row.threshold,
       status: row.status,
     });
-    setFeedback(`Low-stock alert sent to ${row.shopName} for ${row.product}.`);
+    setFeedback({
+      variant: 'success',
+      text: `Low-stock alert sent to ${row.shopName} for ${row.product}.`,
+    });
   };
 
   const shopOptions = useMemo(() => {
@@ -123,7 +140,11 @@ function StockMonitorPage() {
       />
 
       {feedback && (
-        <Notification variant="success" message={feedback} onDismiss={() => setFeedback('')} />
+        <Notification
+          variant={feedback.variant}
+          message={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
       <div className="grid grid-3">

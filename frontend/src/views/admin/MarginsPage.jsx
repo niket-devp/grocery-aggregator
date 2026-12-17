@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
@@ -12,14 +12,20 @@ import DataTable from '../../components/common/DataTable';
 import { ADMIN_CATEGORY_OPTIONS } from '../../constants/categories';
 import { calculateMarginSplit, useAdmin } from '../../context/AdminContext';
 
-const CALCULATOR_SCOPE_OPTIONS = [
-  { label: 'Global Default Rule', value: 'global' },
-  ...ADMIN_CATEGORY_OPTIONS,
-];
-
 function MarginsPage() {
-  const { margins, updateMargins, categoryMargins, updateCategoryMargin, orders } =
-    useAdmin();
+  const {
+    margins,
+    updateMargins,
+    categoryMargins,
+    updateCategoryMargin,
+    orders,
+    categoryOptions = ADMIN_CATEGORY_OPTIONS,
+  } = useAdmin();
+
+  const calculatorScopeOptions = [
+    { label: 'Global Default Rule', value: 'global' },
+    ...categoryOptions,
+  ];
 
   const [platformPercent, setPlatformPercent] = useState(String(margins.platformPercent));
   const [shopkeeperPercent, setShopkeeperPercent] = useState(
@@ -27,7 +33,7 @@ function MarginsPage() {
   );
   const [deliveryPercent, setDeliveryPercent] = useState(String(margins.deliveryPercent));
 
-  const initialCat = ADMIN_CATEGORY_OPTIONS[0].value;
+  const initialCat = categoryOptions[0]?.value || ADMIN_CATEGORY_OPTIONS[0].value;
   const initialCatRule = categoryMargins[initialCat] || margins;
   const [selectedCategory, setSelectedCategory] = useState(initialCat);
   const [catPlatformPercent, setCatPlatformPercent] = useState(
@@ -43,6 +49,19 @@ function MarginsPage() {
   const [calcScope, setCalcScope] = useState('global');
   const [sampleAmount, setSampleAmount] = useState('1000');
   const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => {
+    setPlatformPercent(String(margins.platformPercent));
+    setShopkeeperPercent(String(margins.shopkeeperPercent));
+    setDeliveryPercent(String(margins.deliveryPercent));
+  }, [margins]);
+
+  useEffect(() => {
+    const rule = categoryMargins[selectedCategory] || margins;
+    setCatPlatformPercent(String(rule.platformPercent));
+    setCatShopkeeperPercent(String(rule.shopkeeperPercent));
+    setCatDeliveryPercent(String(rule.deliveryPercent));
+  }, [selectedCategory, categoryMargins, margins]);
 
   const previewMargins =
     calcScope === 'global'
@@ -62,9 +81,9 @@ function MarginsPage() {
     setCatDeliveryPercent(String(rule.deliveryPercent));
   };
 
-  const handleSave = (event) => {
+  const handleSave = async (event) => {
     event.preventDefault();
-    const result = updateMargins({
+    const result = await updateMargins({
       platformPercent,
       shopkeeperPercent,
       deliveryPercent,
@@ -76,9 +95,9 @@ function MarginsPage() {
     }
   };
 
-  const handleSaveCategoryMargin = (event) => {
+  const handleSaveCategoryMargin = async (event) => {
     event.preventDefault();
-    const result = updateCategoryMargin({
+    const result = await updateCategoryMargin({
       category: selectedCategory,
       platformPercent: catPlatformPercent,
       shopkeeperPercent: catShopkeeperPercent,
@@ -94,7 +113,7 @@ function MarginsPage() {
     }
   };
 
-  const categoryRows = ADMIN_CATEGORY_OPTIONS.map((opt) => {
+  const categoryRows = categoryOptions.map((opt) => {
     const rule = categoryMargins[opt.value] || margins;
     return {
       category: opt.value,
@@ -199,7 +218,7 @@ function MarginsPage() {
             <Dropdown
               id="margin-category-select"
               label="Category"
-              options={ADMIN_CATEGORY_OPTIONS}
+              options={categoryOptions}
               value={selectedCategory}
               onChange={(e) => handleCategoryChange(e.target.value)}
             />
@@ -247,7 +266,7 @@ function MarginsPage() {
             <Dropdown
               id="margin-calc-scope"
               label="Margin Rule Scope"
-              options={CALCULATOR_SCOPE_OPTIONS}
+              options={calculatorScopeOptions}
               value={calcScope}
               onChange={(e) => setCalcScope(e.target.value)}
             />

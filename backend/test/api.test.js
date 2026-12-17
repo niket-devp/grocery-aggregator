@@ -4,7 +4,14 @@ import http from 'node:http';
 import { PassThrough } from 'node:stream';
 import { createApp } from '../src/app.js';
 import { calculateTotalsFromLines } from '../src/services/customer.service.js';
-import { validateChangePassword } from '../src/validators/auth.validator.js';
+import { setShopkeeperStatus } from '../src/services/admin.service.js';
+import { deleteNotification } from '../src/repositories/finance.repository.js';
+import { validateChangePassword, validateLogin, validateSignup } from '../src/validators/auth.validator.js';
+import {
+  validateAdminDeliveryPartnerPayload,
+  validateAdminShopkeeperPayload,
+  validateMarginPayload,
+} from '../src/validators/admin.validator.js';
 import {
   validateUploadDeletePayload,
   validateUploadPayload,
@@ -79,6 +86,7 @@ test('Protected role endpoints enforce Bearer token auth (401)', async () => {
   const app = createApp();
   const protectedEndpoints = [
     '/api/auth/profile',
+    '/api/auth/notifications/notification-1',
     '/api/customer/addresses',
     '/api/admin/shopkeepers',
     '/api/shopkeeper/orders',
@@ -87,7 +95,12 @@ test('Protected role endpoints enforce Bearer token auth (401)', async () => {
   ];
 
   for (const endpoint of protectedEndpoints) {
-    const method = endpoint === '/api/uploads' ? 'POST' : 'GET';
+    const method =
+      endpoint === '/api/uploads'
+        ? 'POST'
+        : endpoint.startsWith('/api/auth/notifications/')
+          ? 'DELETE'
+          : 'GET';
     const res = await invokeApp(app, { method, url: endpoint });
     assert.equal(res.status, 401, `Expected 401 for ${endpoint}`);
     assert.equal(res.body.success, false);
@@ -140,6 +153,46 @@ test('Unknown API routes return standardized 404 envelope', async () => {
   assert.equal(res.body.error.code, 'ROUTE_NOT_FOUND');
 });
 
+test('deleteNotification scopes database deletion to the recipient user', async () => {
+  const operations = [];
+  const query = {
+    delete() {
+      operations.push(['delete']);
+      return this;
+    },
+    eq(column, value) {
+      operations.push(['eq', column, value]);
+      return this;
+    },
+    select(columns) {
+      operations.push(['select', columns]);
+      return this;
+    },
+    single() {
+      operations.push(['single']);
+      return Promise.resolve({ data: { id: 'notification-1' }, error: null });
+    },
+  };
+  const supabase = {
+    from(table) {
+      operations.push(['from', table]);
+      return query;
+    },
+  };
+
+  const deleted = await deleteNotification(supabase, 'notification-1', 'user-1');
+
+  assert.deepEqual(deleted, { id: 'notification-1' });
+  assert.deepEqual(operations, [
+    ['from', 'notifications'],
+    ['delete'],
+    ['eq', 'id', 'notification-1'],
+    ['eq', 'recipient_user_id', 'user-1'],
+    ['select', 'id'],
+    ['single'],
+  ]);
+});
+
 test('Cart totals calculation and upload payload validator enforce business rules', () => {
   const totals = calculateTotalsFromLines([
     { quantity: 2, unitPrice: 120, mrp: 150 },
@@ -175,4 +228,180 @@ test('Cart totals calculation and upload payload validator enforce business rule
     validateChangePassword({ currentPassword: 'oldpass123', newPassword: 'newpassword123' }),
     null
   );
+
+  assert.equal(
+    validateSignup({
+      fullname: 'niket',
+      firstName: 'niket',
+      lastName: '',
+      username: 'niket',
+      email: 'niket@example.com',
+      phone: '9876543210',
+      password: 'Password@123',
+      confirmPassword: 'Password@123',
+    }),
+    null
+  );
+  assert.match(
+    validateSignup({
+      fullname: 'niket',
+      username: 'niket @bad',
+      email: 'niket@example.com',
+      phone: '9876543210',
+      password: 'Password@123',
+    }),
+    /Username cannot contain spaces or @/
+  );
+
+  assert.match(
+    validateAdminShopkeeperPayload({ shopName: 'Mart' }, false),
+    /ownerName are required/
+  );
+  assert.equal(
+    validateAdminShopkeeperPayload(
+      {
+        shopName: 'Fresh Mart',
+        ownerName: 'Ramesh Patel',
+        email: 'ramesh@mart.in',
+        phone: '9876543210',
+        address: 'Baner Road',
+        city: 'Pune',
+        pincode: '411001',
+      },
+      false
+    ),
+    null
+  );
+  assert.match(
+    validateAdminDeliveryPartnerPayload({ name: 'Rohan', email: 'bad' }, false),
+    /valid delivery partner email/
+  );
+  assert.match(
+    validateMarginPayload({ platformPercent: 20, shopkeeperPercent: 70, deliveryPercent: 20 }),
+    /must total 100%/
+  );
+  assert.match(
+    validateLogin({ identifier: 'kiran@mart.in', password: 'password123', portal: 'shopkeeper' }),
+    /generated username/i
+  );
+  assert.equal(
+    validateLogin({ identifier: 'shop_kiran_1234', password: 'password123', portal: 'shopkeeper' }),
+    null
+  );
+});
+
+test('setShopkeeperStatus overrides existing requested user without creating a new user and issues credential/status notifications', async () => {
+  const userRow = {
+    user_id: 'user-req-1',
+    username: 'kiran_cust',
+    fullname: 'Kiran Owner',
+    email: 'kiran@mart.in',
+    phone: '9876543210',
+    address: 'MG Road',
+    pincode: '411001',
+    role: 'customer',
+    is_active: true,
+  };
+  const shopRow = {
+    shop_id: 'shop-req-9876',
+    user_id: 'user-req-1',
+    shop_name: 'Kiran Mart',
+    owner_name: 'Kiran Owner',
+    address: 'MG Road',
+    pincode: '411001',
+    status: 'pending',
+  };
+  const notifications = [];
+  let createUserCalls = 0;
+  let authUpdateCalls = 0;
+
+  const mockSupabase = {
+    auth: {
+      admin: {
+        createUser: async () => {
+          createUserCalls += 1;
+          return { data: null, error: null };
+        },
+        getUserById: async (uid) => ({
+          data: { user: { id: uid, user_metadata: { fullname: userRow.fullname } } },
+          error: null,
+        }),
+        updateUserById: async (uid, updates) => {
+          authUpdateCalls += 1;
+          userRow.authUpdatedWith = updates;
+          return { data: { user: { id: uid } }, error: null };
+        },
+      },
+    },
+    from(table) {
+      let filterEq = {};
+      let pendingUpdate = null;
+      let pendingInsert = null;
+      const exec = async () => {
+        if (table === 'shops') {
+          if (pendingUpdate) {
+            Object.assign(shopRow, pendingUpdate);
+            return { data: { ...shopRow }, error: null };
+          }
+          return { data: { ...shopRow }, error: null };
+        }
+        if (table === 'users') {
+          if (pendingUpdate) {
+            Object.assign(userRow, pendingUpdate);
+            return { data: { ...userRow }, error: null };
+          }
+          if (filterEq.username && filterEq.username !== userRow.username) {
+            return { data: null, error: null };
+          }
+          return { data: { ...userRow }, error: null };
+        }
+        if (table === 'notifications' && pendingInsert) {
+          const inserted = { id: `notif-${notifications.length + 1}`, ...pendingInsert };
+          notifications.push(inserted);
+          return { data: inserted, error: null };
+        }
+        return { data: null, error: null };
+      };
+
+      const chain = {
+        select: () => chain,
+        eq: (k, v) => {
+          filterEq[k] = v;
+          return chain;
+        },
+        update: (vals) => {
+          pendingUpdate = vals;
+          return chain;
+        },
+        insert: (vals) => {
+          pendingInsert = vals;
+          return chain;
+        },
+        single: exec,
+        maybeSingle: exec,
+      };
+      return chain;
+    },
+  };
+
+  const approvedShop = await setShopkeeperStatus(mockSupabase, 'admin-1', 'shop-req-9876', 'active');
+  assert.equal(approvedShop.status, 'active');
+  assert.equal(createUserCalls, 0);
+  assert.equal(authUpdateCalls, 1);
+  assert.equal(userRow.role, 'shopkeeper');
+  assert.match(userRow.username, /^shop_kiranowner_/);
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].type, 'shopkeeper_credentials');
+  assert.equal(notifications[0].recipient_user_id, 'user-req-1');
+  assert.equal(notifications[0].metadata.username, userRow.username);
+  assert.match(notifications[0].metadata.temporaryPassword, /^Fresh@/);
+  assert.equal(userRow.authUpdatedWith.password, notifications[0].metadata.temporaryPassword);
+
+  const deactivatedShop = await setShopkeeperStatus(mockSupabase, 'admin-1', 'shop-req-9876', 'inactive');
+  assert.equal(deactivatedShop.status, 'inactive');
+  assert.equal(createUserCalls, 0);
+  assert.equal(notifications.length, 2);
+  assert.equal(notifications[1].type, 'shop_status_update');
+  assert.equal(notifications[1].metadata.status, 'inactive');
+  assert.equal(notifications[1].metadata.previous_status, 'active');
 });

@@ -29,7 +29,13 @@ export async function findMasterProductByName(supabase, name) {
 }
 
 export async function insertMasterProduct(supabase, payload) {
-  return unwrapSupabase(await supabase.from('master_products').insert(payload).select().single());
+  return unwrapSupabase(
+    await supabase
+      .from('master_products')
+      .insert(payload)
+      .select('*, categories(category_id, name, type, slug), product_pincode_rules(*)')
+      .single()
+  );
 }
 
 export async function incrementShopProductStock(supabase, shopProductId, delta) {
@@ -57,7 +63,7 @@ export async function updateMasterProduct(supabase, productId, updates) {
       .from('master_products')
       .update(updates)
       .eq('master_products_id', productId)
-      .select()
+      .select('*, categories(category_id, name, type, slug), product_pincode_rules(*)')
       .single(),
     'Master product not found.'
   );
@@ -76,6 +82,16 @@ export async function upsertPincodeRule(supabase, payload) {
       .upsert(payload, { onConflict: 'master_products_id,pincode' })
       .select()
       .single()
+  );
+}
+
+export async function deletePincodeRule(supabase, productId, pincode) {
+  unwrapSupabase(
+    await supabase
+      .from('product_pincode_rules')
+      .delete()
+      .eq('master_products_id', productId)
+      .eq('pincode', String(pincode).trim())
   );
 }
 
@@ -119,7 +135,13 @@ export async function findShopProductById(supabase, shopProductId) {
 }
 
 export async function insertShopProduct(supabase, payload) {
-  return unwrapSupabase(await supabase.from('shop_products').insert(payload).select().single());
+  return unwrapSupabase(
+    await supabase
+      .from('shop_products')
+      .insert(payload)
+      .select('*, shops(shop_id, shop_name, pincode, address), master_products(name, unit, mrp, threshold, image_url, categories(category_id, name, type))')
+      .single()
+  );
 }
 
 export async function updateShopProduct(supabase, shopProductId, shopId, updates) {
@@ -129,7 +151,7 @@ export async function updateShopProduct(supabase, shopProductId, shopId, updates
       .update(updates)
       .eq('shop_products_id', shopProductId)
       .eq('shop_id', shopId)
-      .select()
+      .select('*, shops(shop_id, shop_name, pincode, address), master_products(name, unit, mrp, threshold, image_url, categories(category_id, name, type))')
       .single(),
     'Shop product not found.'
   );
@@ -172,7 +194,13 @@ export async function updateShopPermission(supabase, id, updates) {
 }
 
 export async function insertProductRequest(supabase, payload) {
-  return unwrapSupabase(await supabase.from('product_requests').insert(payload).select().single());
+  return unwrapSupabase(
+    await supabase
+      .from('product_requests')
+      .insert(payload)
+      .select('*, shops(shop_name), categories(name)')
+      .single()
+  );
 }
 
 export async function listProductRequests(supabase, shopId = null) {

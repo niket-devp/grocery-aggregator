@@ -17,14 +17,20 @@ const ALERT_FILTER_OPTIONS = [
 ];
 
 function LowStockNotificationsPage() {
-  const { lowStockAlerts, dismissLowStockAlert } = useAdmin();
+  const {
+    lowStockAlerts,
+    dismissLowStockAlert,
+    sentAlertInventoryIds = [],
+    sendLowStockAlertToShop,
+  } = useAdmin();
   const shopAccess = useShopkeeperAccess();
   const [filter, setFilter] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState(null);
 
-  const sentAlertIds = new Set(
-    (shopAccess?.shopStockAlerts || []).map((alert) => alert.inventoryId)
-  );
+  const sentAlertIds = new Set([
+    ...sentAlertInventoryIds,
+    ...(shopAccess?.shopStockAlerts || []).map((alert) => alert.inventoryId),
+  ]);
 
   const filteredAlerts = useMemo(
     () =>
@@ -32,7 +38,20 @@ function LowStockNotificationsPage() {
     [lowStockAlerts, filter]
   );
 
-  const handleSendShopAlert = (alert) => {
+  const handleSendShopAlert = async (alert) => {
+    const res = await sendLowStockAlertToShop({
+      inventoryId: alert.inventoryId,
+      shopId: alert.shopId,
+      shopName: alert.shopName,
+      product: alert.product,
+      stock: alert.stock,
+      threshold: alert.threshold,
+      status: alert.status,
+    });
+    if (res?.ok === false) {
+      setFeedback({ variant: 'danger', text: res.error || 'Could not send alert.' });
+      return;
+    }
     shopAccess?.sendShopLowStockAlert({
       inventoryId: alert.inventoryId,
       shopName: alert.shopName,
@@ -41,7 +60,10 @@ function LowStockNotificationsPage() {
       threshold: alert.threshold,
       status: alert.status,
     });
-    setFeedback(`Sent low-stock alert to ${alert.shopName} for ${alert.product}.`);
+    setFeedback({
+      variant: 'success',
+      text: `Sent low-stock alert to ${alert.shopName} for ${alert.product}.`,
+    });
   };
 
   return (
@@ -52,7 +74,11 @@ function LowStockNotificationsPage() {
       />
 
       {feedback && (
-        <Notification variant="success" message={feedback} onDismiss={() => setFeedback('')} />
+        <Notification
+          variant={feedback.variant}
+          message={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
       <Card>

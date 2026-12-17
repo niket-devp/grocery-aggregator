@@ -2,12 +2,17 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\d{10}$/;
 
 export function validateSignup(body) {
-  const { firstName, lastName, username, email, phone, password, confirmPassword } = body;
-  if (!String(firstName || '').trim() || !String(lastName || '').trim()) {
-    return 'First name and last name are required.';
+  const { firstName, lastName, fullname, username, email, phone, password, confirmPassword } = body;
+  const resolvedName = String(fullname || [firstName, lastName].filter(Boolean).join(' ')).trim();
+  if (!resolvedName || resolvedName.length < 2) {
+    return 'Full name (at least 2 characters) is required.';
   }
-  if (!String(username || '').trim() || String(username).trim().length < 3) {
+  const cleanUsername = String(username || '').trim();
+  if (!cleanUsername || cleanUsername.length < 3) {
     return 'Username must be at least 3 characters.';
+  }
+  if (/[\s@]/.test(cleanUsername)) {
+    return 'Username cannot contain spaces or @.';
   }
   if (!EMAIL_RE.test(String(email || '').trim())) {
     return 'Enter a valid email address.';
@@ -25,8 +30,12 @@ export function validateSignup(body) {
 }
 
 export function validateLogin(body) {
-  const { identifier, email, password } = body;
-  const loginId = String(identifier || email || '').trim();
+  const { identifier, email, password, portal } = body;
+  const isShopkeeperPortal = String(portal || '').trim().toLowerCase() === 'shopkeeper';
+  const loginId = String(isShopkeeperPortal ? identifier || '' : identifier || email || '').trim();
+  if (isShopkeeperPortal && (!loginId || loginId.includes('@'))) {
+    return 'Shopkeeper login requires your generated username (email login is not allowed).';
+  }
   if (!loginId) {
     return 'Username or email is required.';
   }

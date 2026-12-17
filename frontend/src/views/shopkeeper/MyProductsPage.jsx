@@ -8,11 +8,15 @@ import Button from '../../components/common/Button';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
 import SearchBar from '../../components/common/SearchBar';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
+import Notification from '../../components/common/Notification';
 import { getShopItemStockStatus, useShopkeeper } from '../../context/ShopkeeperContext';
 
 function MyProductsPage() {
-  const { myProducts } = useShopkeeper();
+  const { myProducts, removeMyProduct } = useShopkeeper();
   const [search, setSearch] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [feedback, setFeedback] = useState(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -42,7 +46,7 @@ function MyProductsPage() {
       key: 'actions',
       header: 'Manage',
       align: 'right',
-      render: () => (
+      render: (row) => (
         <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
           <Link href="/shopkeeper/pricing">
             <Button size="sm" variant="outline">
@@ -54,6 +58,9 @@ function MyProductsPage() {
               Stock
             </Button>
           </Link>
+          <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(row)}>
+            Remove
+          </Button>
         </div>
       ),
     },
@@ -71,6 +78,14 @@ function MyProductsPage() {
         }
       />
 
+      {feedback && (
+        <Notification
+          variant={feedback.variant}
+          message={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
+      )}
+
       <Card>
         <div className="field">
           <span className="field-label">Search My Products</span>
@@ -87,6 +102,28 @@ function MyProductsPage() {
         columns={columns}
         data={filtered}
         ariaLabel="Shopkeeper my products"
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        title="Remove Product from Store"
+        message={
+          deleteTarget
+            ? `Remove ${deleteTarget.name} from your shop listings?`
+            : ''
+        }
+        confirmLabel="Remove"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          const res = await removeMyProduct(target.id);
+          if (res?.ok === false) {
+            setFeedback({ variant: 'danger', text: res.error || 'Could not remove product.' });
+          } else {
+            setFeedback({ variant: 'success', text: `Removed ${target.name} from My Products.` });
+          }
+        }}
       />
     </div>
   );

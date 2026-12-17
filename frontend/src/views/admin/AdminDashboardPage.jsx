@@ -1,6 +1,8 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
+import { getAccessToken } from '../../api/apiClient';
 import PageHeader from '../../components/common/PageHeader';
 import StatCard from '../../components/common/StatCard';
 import Card from '../../components/common/Card';
@@ -19,8 +21,16 @@ function AdminDashboardPage() {
     dismissLowStockAlert,
     orders,
     salesEntries,
+    adminLoading,
+    adminError,
   } = useAdmin();
-  const { shopRequests } = useShopAccess();
+  const { shopRequests, refreshAdminShopkeepers } = useShopAccess();
+
+  useEffect(() => {
+    if (getAccessToken('admin')) {
+      refreshAdminShopkeepers();
+    }
+  }, [refreshAdminShopkeepers]);
 
   const activeShops = shopRequests.filter((s) => s.status === 'active').length;
   const pendingDispatch = orders.filter(
@@ -69,6 +79,13 @@ function AdminDashboardPage() {
           </div>
         }
       />
+
+      {adminError && <Notification variant="danger" message={adminError} />}
+      {adminLoading && (
+        <p className="text-muted" role="status">
+          Syncing live platform data...
+        </p>
+      )}
 
       <div className="grid grid-4">
         <StatCard

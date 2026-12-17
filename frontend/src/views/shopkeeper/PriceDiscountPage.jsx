@@ -33,7 +33,7 @@ function PriceDiscountPage() {
     setError('');
   };
 
-  const handleSave = (event) => {
+  const handleSave = async (event) => {
     event.preventDefault();
     if (!editingItem) return;
     if (Number(unitQuantity) <= 0 || !unit.trim()) {
@@ -41,7 +41,7 @@ function PriceDiscountPage() {
       return;
     }
 
-    const result = updateProductPricing({
+    const result = await updateProductPricing({
       productId: editingItem.id,
       sellingPrice,
       discountPercent,

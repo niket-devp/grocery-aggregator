@@ -1,9 +1,10 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { getAccessToken } from '../api/apiClient';
 import {
   changePasswordApi,
+  deleteNotificationApi,
   forgotPasswordApi,
   listNotificationsApi,
   loginApi,
@@ -144,13 +145,36 @@ function loadCustomerNotifications() {
 }
 
 export function CustomerProvider({ children }) {
-  const initialAuth = loadAuthSession();
-  const [customer, setCustomer] = useState(initialAuth.customer);
-  const [isAuthenticated, setIsAuthenticated] = useState(initialAuth.isAuthenticated);
+  const [customer, setCustomer] = useState(EMPTY_CUSTOMER);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [cartItems, setCartItems] = useState([]);
   const [orders, setOrders] = useState([]);
   const [ratings, setRatings] = useState([]);
-  const [customerNotifications, setCustomerNotifications] = useState(loadCustomerNotifications);
+  const [customerNotifications, setCustomerNotifications] = useState([]);
+
+  useEffect(() => {
+    const restoredAuth = loadAuthSession();
+    if (restoredAuth.isAuthenticated) {
+      setCustomer(restoredAuth.customer);
+      setIsAuthenticated(true);
+      if (getAccessToken('customer')) {
+        syncBackendNotifications();
+      }
+    }
+    const restoredNotifs = loadCustomerNotifications();
+    if (restoredNotifs.length > 0) {
+      setCustomerNotifications(restoredNotifs);
+    }
+
+    const handleFocus = () => {
+      if (getAccessToken('customer')) {
+        syncBackendNotifications();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const persistNotifications = (nextNotifications) => {
     setCustomerNotifications(nextNotifications);
@@ -200,20 +224,39 @@ export function CustomerProvider({ children }) {
     if (!getAccessToken('customer')) return;
     try {
       const remote = await listNotificationsApi('customer');
-      const mapped = remote.map((n) => ({
-        id: n.id,
-        type: n.type || 'info',
-        title: n.title,
-        message: n.message,
-        productId: n.metadata?.shop_product_id || null,
-        username: n.metadata?.username || '',
-        password: n.metadata?.temporaryPassword || '',
-        createdAt: String(n.created_at || '').slice(0, 10),
-        read: Boolean(n.is_read),
-      }));
-      if (mapped.length > 0) {
-        persistNotifications(mapped);
-      }
+      const mapped = remote.map((n) => {
+        const meta = n.metadata || {};
+        return {
+          id: n.id,
+          type: n.type || 'info',
+          title: n.title,
+          message: n.message,
+          metadata: meta,
+          productId: meta.shop_product_id || null,
+          shopId: meta.shop_id || null,
+          shopName: meta.shop_name || '',
+          shopStatus: meta.status || '',
+          previousStatus: meta.previous_status || '',
+          productName: meta.productName || '',
+          stock: meta.stock ?? null,
+          threshold: meta.threshold ?? null,
+          username: meta.username || '',
+          password: meta.temporaryPassword || '',
+          createdAt: String(n.created_at || '').slice(0, 10),
+          read: Boolean(n.is_read),
+        };
+      });
+      setCustomerNotifications((prev) => {
+        const backendIds = new Set(mapped.map((m) => m.id));
+        const localOnly = prev.filter((item) => !backendIds.has(item.id) && item.type === 'out_of_stock');
+        const nextList = [...mapped, ...localOnly];
+        try {
+          window.sessionStorage?.setItem(CUSTOMER_NOTIFS_KEY, JSON.stringify(nextList));
+        } catch {
+          // Ignore storage errors
+        }
+        return nextList;
+      });
     } catch {
       // Keep existing local notifications if offline
     }
@@ -236,10 +279,11 @@ export function CustomerProvider({ children }) {
     }
   };
 
-  const registerCustomer = ({ name, email, phone }) => {
+  const registerCustomer = ({ name, username, email, phone }) => {
     const nextCustomer = {
       ...customer,
       name: name || customer.name,
+      username: username || customer.username,
       email: email || customer.email,
       phone: phone || customer.phone,
     };
@@ -256,18 +300,20 @@ export function CustomerProvider({ children }) {
     password,
     confirmPassword,
   }) => {
-    const parts = String(name || '').trim().split(/\s+/);
-    const firstName = parts[0] || 'FreshCart';
-    const lastName = parts.slice(1).join(' ') || 'User';
-    const generatedUsername =
-      username?.trim() ||
+    const trimmedName = String(name || '').trim();
+    const parts = trimmedName.split(/\s+/).filter(Boolean);
+    const firstName = parts[0] || trimmedName;
+    const lastName = parts.slice(1).join(' ');
+    const chosenUsername =
+      String(username || '').trim().toLowerCase() ||
       `${email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '').slice(0, 14)}_${String(Date.now()).slice(-4)}`;
 
     try {
       const data = await signupApi({
+        fullname: trimmedName,
         firstName,
         lastName,
-        username: generatedUsername,
+        username: chosenUsername,
         email: email.trim(),
         phone: phone.replace(/\D/g, '').slice(-10),
         address,
@@ -276,14 +322,15 @@ export function CustomerProvider({ children }) {
         confirmPassword: confirmPassword ?? password,
       });
       registerCustomer({
-        name: data?.user?.fullname || name.trim(),
+        name: data?.user?.fullname || trimmedName,
+        username: data?.user?.username || chosenUsername,
         email: data?.user?.email || email.trim(),
         phone: data?.user?.phone || phone.trim(),
       });
       return { ok: true, mode: 'backend' };
     } catch (err) {
       if (err?.isNetworkUnavailable) {
-        registerCustomer({ name, email, phone });
+        registerCustomer({ name: trimmedName, username: chosenUsername, email, phone });
         return { ok: true, mode: 'mock' };
       }
       throw err;
@@ -673,16 +720,19 @@ export function CustomerProvider({ children }) {
     return entry;
   };
 
-  const markCustomerNotificationRead = (notifId) => {
+  const markCustomerNotificationRead = async (notifId) => {
+    if (getAccessToken('customer') && !String(notifId).startsWith('oos-')) {
+      await markNotificationReadApi(notifId, 'customer');
+    }
     persistNotifications(
       customerNotifications.map((n) => (n.id === notifId ? { ...n, read: true } : n))
     );
-    if (getAccessToken('customer') && !String(notifId).startsWith('oos-')) {
-      markNotificationReadApi(notifId, 'customer').catch(() => {});
-    }
   };
 
-  const dismissCustomerNotification = (notifId) => {
+  const dismissCustomerNotification = async (notifId) => {
+    if (getAccessToken('customer') && !String(notifId).startsWith('oos-')) {
+      await deleteNotificationApi(notifId, 'customer');
+    }
     persistNotifications(customerNotifications.filter((n) => n.id !== notifId));
   };
 

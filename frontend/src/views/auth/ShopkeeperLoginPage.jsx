@@ -21,8 +21,11 @@ function ShopkeeperLoginPage() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
-    if (!identifier.trim()) {
-      nextErrors.identifier = 'Enter your shopkeeper username or email';
+    const trimmedId = identifier.trim();
+    if (!trimmedId) {
+      nextErrors.identifier = 'Enter the Shopkeeper username sent to your Notifications';
+    } else if (trimmedId.includes('@')) {
+      nextErrors.identifier = 'Sign in with your assigned Shopkeeper username only (email is not allowed).';
     }
     if (password.trim().length < 6) {
       nextErrors.password = 'Password must be at least 6 characters';
@@ -36,20 +39,29 @@ function ShopkeeperLoginPage() {
     setSubmitting(true);
     const result = loginShopkeeperWithBackend
       ? await loginShopkeeperWithBackend({
-          identifier: identifier.trim(),
+          identifier: trimmedId,
           password: password.trim(),
         })
       : loginShopkeeper({
-          identifier: identifier.trim(),
+          identifier: trimmedId,
           password: password.trim(),
         });
     setSubmitting(false);
+
+    if (result.reason === 'invalid_username') {
+      setErrors({
+        identifier:
+          result.error ||
+          'Use your generated Shopkeeper username from Notifications.',
+      });
+      return;
+    }
 
     if (result.reason === 'invalid_password') {
       setErrors({
         password:
           result.error ||
-          'Invalid password. Check your Notifications section for the generated password.',
+          'Invalid username or password. Check Notifications for your generated credentials.',
       });
       return;
     }
@@ -63,20 +75,20 @@ function ShopkeeperLoginPage() {
       <Card
         className="auth-card auth-card-shopkeeper"
         title="Shopkeeper Sign In"
-        subtitle="Sign in with the Shopkeeper username and password sent to your Notifications after Admin approval."
+        subtitle="Sign in ONLY with the generated Shopkeeper username and password delivered to your Notifications after Admin approval."
       >
         <div className="stack-md">
           <Notification
             variant="info"
-            message="Approved shopkeepers receive their Username and Password in Notifications once verified by Admin."
+            message="Once Admin approves your store, your account is updated with a Shopkeeper username and password in Notifications. Email login is disabled here."
           />
 
           <form className="stack-md" onSubmit={handleSubmit} noValidate autoComplete="off">
             <Input
               id="shopkeeper-login-identifier"
-              label="Shopkeeper Username or Email"
+              label="Shopkeeper Username"
               type="text"
-              placeholder="shop_owner_1234 or email"
+              placeholder="shop_owner_1234"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               error={errors.identifier}

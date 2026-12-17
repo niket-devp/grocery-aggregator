@@ -65,8 +65,8 @@ function OrderPackingPage() {
                 {order.status === 'accepted' ? (
                   <Button
                     fullWidth
-                    onClick={() => {
-                      const res = packOrder(order.id);
+                    onClick={async () => {
+                      const res = await packOrder(order.id);
                       setFeedback(
                         res.ok
                           ? {
@@ -83,8 +83,8 @@ function OrderPackingPage() {
                   <Button
                     fullWidth
                     variant="outline"
-                    onClick={() => {
-                      const res = markOrderPickedUp(order.id);
+                    onClick={async () => {
+                      const res = await markOrderPickedUp(order.id);
                       setFeedback(
                         res.ok
                           ? {

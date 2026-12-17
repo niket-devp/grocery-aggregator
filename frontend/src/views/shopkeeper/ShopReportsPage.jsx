@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getAccessToken } from '../../api/apiClient';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
@@ -19,10 +20,16 @@ const SHOP_REPORT_COLUMNS = [
 ];
 
 function ShopReportsPage() {
-  const { salesHistory } = useShopkeeper();
+  const { salesHistory, fetchSalesReport } = useShopkeeper();
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const isInvalidRange = Boolean(fromDate && toDate && fromDate > toDate);
+  const isBackendMode = typeof window !== 'undefined' && Boolean(getAccessToken('shopkeeper'));
+
+  useEffect(() => {
+    if (!isBackendMode || isInvalidRange) return;
+    fetchSalesReport({ from: fromDate, to: toDate });
+  }, [isBackendMode, isInvalidRange, fromDate, toDate, fetchSalesReport]);
 
   const filtered = useMemo(() => {
     return salesHistory.filter((row) => {

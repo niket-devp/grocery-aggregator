@@ -3,6 +3,7 @@
 import { apiRequest, clearAccessToken, setAccessToken } from './apiClient';
 
 export async function signupApi({
+  fullname,
   firstName,
   lastName,
   username,
@@ -16,6 +17,7 @@ export async function signupApi({
   const res = await apiRequest('/api/auth/signup', {
     method: 'POST',
     body: {
+      fullname,
       firstName,
       lastName,
       username,
@@ -30,10 +32,10 @@ export async function signupApi({
   return res.data;
 }
 
-export async function loginApi({ identifier, email, password, role = 'customer' }) {
+export async function loginApi({ identifier, email, password, role = 'customer', portal = '' }) {
   const res = await apiRequest('/api/auth/login', {
     method: 'POST',
-    body: { identifier, email, password },
+    body: { identifier, email, password, ...(portal ? { portal } : {}) },
   });
   if (res.data?.accessToken) {
     setAccessToken(role, res.data.accessToken);
@@ -94,6 +96,14 @@ export async function listNotificationsApi(role = 'customer', unreadOnly = false
 export async function markNotificationReadApi(id, role = 'customer') {
   const res = await apiRequest(`/api/auth/notifications/${id}/read`, {
     method: 'PATCH',
+    role,
+  });
+  return res.data?.notification;
+}
+
+export async function deleteNotificationApi(id, role = 'customer') {
+  const res = await apiRequest(`/api/auth/notifications/${id}`, {
+    method: 'DELETE',
     role,
   });
   return res.data?.notification;

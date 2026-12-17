@@ -4,24 +4,36 @@ import Link from 'next/link';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
-import Notification from '../../components/common/Notification';
 import EmptyState from '../../components/common/EmptyState';
-import StatusBadge from '../../components/common/StatusBadge';
+import NotificationTypeCard from '../../components/domain/NotificationTypeCard';
 import { useShopkeeperAccess } from '../../context/ShopAccessContext';
 import { useShopkeeper } from '../../context/ShopkeeperContext';
 
 function ShopkeeperNotificationsPage() {
   const shopAccess = useShopkeeperAccess();
-  const { myProducts } = useShopkeeper();
+  const {
+    myProducts,
+    shopNotifications = [],
+    markBackendNotificationRead,
+    deleteBackendNotification,
+  } = useShopkeeper();
 
-  const adminAlerts = shopAccess?.shopStockAlerts || [];
+  const adminAlerts = [
+    ...(shopAccess?.shopStockAlerts || []).map((a) => ({
+      ...a,
+      type: a.type || 'low_stock_alert',
+      productName: a.productName || a.product || '',
+      source: 'local',
+    })),
+    ...shopNotifications.map((n) => ({ ...n, source: 'backend' })),
+  ];
   const storeLowStock = myProducts.filter((item) => item.stock <= item.threshold);
 
   return (
     <div className="stack-lg">
       <PageHeader
         title="Shopkeeper Notifications"
-        subtitle="View low-stock alerts sent by Admin and local store inventory warnings."
+        subtitle="View low-stock alerts, store status updates, and issued shopkeeper credentials."
         actions={
           <Link href="/shopkeeper/inventory">
             <Button size="sm">Update Inventory</Button>
@@ -30,49 +42,35 @@ function ShopkeeperNotificationsPage() {
       />
 
       <Card
-        title="Admin Low-Stock Alerts"
-        subtitle="Alerts escalated by Platform Admin requiring stock updates from your shop."
+        title="Platform Notifications & Low-Stock Alerts"
+        subtitle="Each notification type displays its dedicated status, credentials, or inventory layout."
       >
         {adminAlerts.length > 0 ? (
           <div className="stack-md">
             {adminAlerts.map((alert) => (
-              <div key={alert.id} className="stack-sm">
-                <Notification
-                  variant={alert.status === 'out_of_stock' ? 'danger' : 'warning'}
-                  title={alert.title}
-                  message={alert.message}
-                  timestamp={`Received on ${alert.createdAt}`}
-                  onDismiss={() => shopAccess?.dismissShopAlert(alert.id)}
-                  action={
-                    <div className="row-wrap">
-                      <StatusBadge status={alert.read ? 'neutral' : 'active'}>
-                        {alert.read ? 'Read' : 'New'}
-                      </StatusBadge>
-                      <Link href="/shopkeeper/inventory">
-                        <Button size="sm" variant="outline">
-                          Update Stock
-                        </Button>
-                      </Link>
-                      {!alert.read && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => shopAccess?.markShopAlertRead(alert.id)}
-                        >
-                          Mark Read
-                        </Button>
-                      )}
-                    </div>
-                  }
-                />
-              </div>
+              <NotificationTypeCard
+                key={alert.id}
+                notif={alert}
+                portal="shopkeeper"
+                markReadLabel="Mark Read"
+                onMarkRead={() =>
+                  alert.source === 'backend'
+                    ? markBackendNotificationRead(alert.id)
+                    : shopAccess?.markShopAlertRead(alert.id)
+                }
+                onDismiss={() =>
+                  alert.source === 'backend'
+                    ? deleteBackendNotification(alert.id)
+                    : shopAccess?.dismissShopAlert(alert.id)
+                }
+              />
             ))}
           </div>
         ) : (
           <EmptyState
             icon="🔔"
-            title="No Admin alerts right now"
-            description="When Admin sends a low-stock alert for your shop inventory, it will appear here."
+            title="No notifications right now"
+            description="Low-stock alerts, shop status changes, and credentials issued by Admin will appear here."
           />
         )}
       </Card>
@@ -82,20 +80,22 @@ function ShopkeeperNotificationsPage() {
         subtitle="Automatic reminders for products currently at or below your threshold."
       >
         {storeLowStock.length > 0 ? (
-          <div className="stack-sm">
+          <div className="stack-md">
             {storeLowStock.map((item) => (
-              <Notification
+              <NotificationTypeCard
                 key={item.id}
-                variant={item.stock <= 0 ? 'danger' : 'warning'}
-                title={item.name}
-                message={`Only ${item.stock} units left (min ${item.threshold}).`}
-                action={
-                  <Link href="/shopkeeper/inventory">
-                    <Button size="sm" variant="secondary">
-                      Update Stock
-                    </Button>
-                  </Link>
-                }
+                portal="shopkeeper"
+                notif={{
+                  id: `threshold-${item.id}`,
+                  type: item.stock <= 0 ? 'out_of_stock' : 'low_stock_alert',
+                  status: item.stock <= 0 ? 'out_of_stock' : 'low_stock',
+                  productName: item.name,
+                  stock: item.stock,
+                  threshold: item.threshold,
+                  title: item.name,
+                  message: `Only ${item.stock} units left (min ${item.threshold}). Please restock promptly.`,
+                  read: false,
+                }}
               />
             ))}
           </div>

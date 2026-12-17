@@ -4,32 +4,324 @@ import * as productRepo from '../repositories/product.repository.js';
 import * as orderRepo from '../repositories/order.repository.js';
 import * as deliveryRepo from '../repositories/delivery.repository.js';
 import * as financeRepo from '../repositories/finance.repository.js';
+import AppError from '../utils/AppError.js';
 
-export async function getShopkeepers(supabaseAdmin, status = '') {
-  return shopRepo.listAllShops(supabaseAdmin, status);
+function buildSuffix(seedId = '') {
+  const cleaned = String(seedId || '').replace(/[^a-z0-9]/gi, '');
+  if (cleaned.length >= 4) {
+    return cleaned.slice(-4).toLowerCase();
+  }
+  return String(Math.floor(1000 + Math.random() * 9000));
 }
 
-export async function setShopkeeperStatus(supabaseAdmin, adminId, shopId, status) {
-  const updated = await shopRepo.updateShopById(supabaseAdmin, shopId, {
+async function generateUniqueRoleUsername(
+  supabaseAdmin,
+  { prefix = 'shop', label = 'user', seedId = '', excludeUserId = '' }
+) {
+  const cleanPrefix =
+    String(label || prefix)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 10) || prefix;
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const suffix =
+      attempt === 0
+        ? buildSuffix(seedId)
+        : String(Math.floor(1000 + Math.random() * 9000));
+    const candidate = `${prefix}_${cleanPrefix}_${suffix}`;
+    const taken = await userRepo.findUserByUsername(supabaseAdmin, candidate);
+    if (!taken || taken.user_id === excludeUserId) {
+      return { username: candidate, suffix };
+    }
+  }
+
+  const fallbackSuffix = `${Date.now().toString().slice(-4)}`;
+  return {
+    username: `${prefix}_${cleanPrefix}_${fallbackSuffix}`,
+    suffix: fallbackSuffix,
+  };
+}
+
+async function overrideRequestedUserForRole(
+  supabaseAdmin,
+  { existingUser, label, seedId = '', address = '', pincode = null, role = 'shopkeeper', prefix = 'shop' }
+) {
+  const { username, suffix } = await generateUniqueRoleUsername(supabaseAdmin, {
+    prefix,
+    label,
+    seedId,
+    excludeUserId: existingUser.user_id,
+  });
+  const temporaryPassword = `${prefix === 'rider' ? 'Rider' : 'Fresh'}@${suffix}`;
+
+  let existingMeta = {};
+  if (typeof supabaseAdmin.auth?.admin?.getUserById === 'function') {
+    const { data: authRecord } = await supabaseAdmin.auth.admin.getUserById(existingUser.user_id);
+    existingMeta = authRecord?.user?.user_metadata || {};
+  }
+
+  const { error: authUpdateErr } = await supabaseAdmin.auth.admin.updateUserById(
+    existingUser.user_id,
+    {
+      password: temporaryPassword,
+      user_metadata: {
+        ...existingMeta,
+        fullname: existingUser.fullname || label,
+        username,
+        phone: existingUser.phone || '',
+        address: existingUser.address || String(address || '').trim(),
+        role,
+        pincode: existingUser.pincode || pincode || null,
+      },
+    }
+  );
+
+  if (authUpdateErr) {
+    throw new AppError(
+      authUpdateErr.message || 'Could not update existing user credentials.',
+      500,
+      'CREDENTIAL_OVERRIDE_FAILED'
+    );
+  }
+
+  await userRepo.updateUserById(supabaseAdmin, existingUser.user_id, {
+    role,
+    username,
+  });
+
+  return { username, temporaryPassword };
+}
+
+async function attachShopDocuments(supabaseAdmin, shops = []) {
+  const list = Array.isArray(shops) ? shops : [shops].filter(Boolean);
+  if (list.length === 0) return Array.isArray(shops) ? [] : null;
+  const shopIds = list.map((s) => s.shop_id).filter(Boolean);
+  let docs = [];
+  if (shopIds.length > 0) {
+    try {
+      docs = await shopRepo.listDocuments(supabaseAdmin, {
+        type: 'shop',
+        ownerIds: shopIds,
+      });
+    } catch {
+      docs = [];
+    }
+  }
+  const byOwner = new Map();
+  docs.forEach((doc) => {
+    const arr = byOwner.get(doc.documentable_id) || [];
+    arr.push(doc);
+    byOwner.set(doc.documentable_id, arr);
+  });
+  const enriched = list.map((shop) => ({
+    ...shop,
+    documents: byOwner.get(shop.shop_id) || [],
+  }));
+  return Array.isArray(shops) ? enriched : enriched[0];
+}
+
+async function applyShopStatusAndNotify(
+  supabaseAdmin,
+  adminId,
+  existingShop,
+  status,
+  extraUpdates = {}
+) {
+  const updated = await shopRepo.updateShopById(supabaseAdmin, existingShop.shop_id, {
+    ...extraUpdates,
     status,
     approved_by: status === 'active' ? adminId : null,
     approved_at: status === 'active' ? new Date().toISOString() : null,
   });
 
-  if (updated.user_id) {
-    if (status === 'active') {
-      await userRepo.updateUserById(supabaseAdmin, updated.user_id, { role: 'shopkeeper' });
-    }
+  if (!updated.user_id) {
+    return updated;
+  }
+
+  const existingUser = await userRepo.findUserById(supabaseAdmin, updated.user_id);
+  const alreadyHasShopCreds =
+    existingUser.role === 'shopkeeper' &&
+    String(existingUser.username || '').startsWith('shop_');
+  const shouldIssueCredentials =
+    status === 'active' && (existingShop.status !== 'active' || !alreadyHasShopCreds);
+
+  if (shouldIssueCredentials) {
+    const { username, temporaryPassword } = await overrideRequestedUserForRole(supabaseAdmin, {
+      existingUser,
+      label: updated.owner_name || existingUser.fullname || updated.shop_name,
+      seedId: updated.shop_id,
+      address: updated.address,
+      pincode: updated.pincode,
+      role: 'shopkeeper',
+      prefix: 'shop',
+    });
+
+    await financeRepo.insertNotification(supabaseAdmin, {
+      recipient_user_id: updated.user_id,
+      type: 'shopkeeper_credentials',
+      title: `Shop Approved — ${updated.shop_name}`,
+      message: `Your shop (${updated.shop_name}) has been approved by Admin. Sign in at /shopkeeper/login using Username: ${username} and Password: ${temporaryPassword}.`,
+      metadata: {
+        shop_id: updated.shop_id,
+        shop_name: updated.shop_name,
+        status: 'active',
+        previous_status: existingShop.status,
+        username,
+        temporaryPassword,
+        login_route: '/shopkeeper/login',
+      },
+    });
+  } else if (status !== existingShop.status) {
     await financeRepo.insertNotification(supabaseAdmin, {
       recipient_user_id: updated.user_id,
       type: 'shop_status_update',
       title: `Shop Status Updated — ${updated.shop_name}`,
-      message: `Your store (${updated.shop_name}) is now marked "${status}" by Admin.`,
-      metadata: { shop_id: updated.shop_id, status },
+      message: `Your store (${updated.shop_name}) status has been changed from "${existingShop.status}" to "${status}" by Admin.`,
+      metadata: {
+        shop_id: updated.shop_id,
+        shop_name: updated.shop_name,
+        status,
+        previous_status: existingShop.status,
+      },
     });
   }
 
-  return updated;
+  return attachShopDocuments(supabaseAdmin, updated);
+}
+
+async function ensureAuthUserForRole(
+  supabaseAdmin,
+  { email, fullname, phone, address = '', pincode = '', password = '', role = 'customer', prefix = 'user' }
+) {
+  const cleanEmail = String(email).trim().toLowerCase();
+  const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+  const existing = await userRepo.findUserByIdentifier(supabaseAdmin, cleanEmail);
+
+  if (existing) {
+    if (role !== 'customer' && existing.role !== 'admin') {
+      await userRepo.updateUserById(supabaseAdmin, existing.user_id, { role });
+    }
+    return { userId: existing.user_id, username: existing.username || '', tempPassword: null };
+  }
+
+  const cleanPrefix =
+    String(fullname || prefix)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 10) || prefix;
+  const suffix = Date.now().toString().slice(-4);
+  const username = `${prefix}_${cleanPrefix}_${suffix}`;
+  const generatedPassword = password || `Fresh@${suffix}`;
+
+  const { data: createdAuth, error: authError } = await supabaseAdmin.auth.admin.createUser({
+    email: cleanEmail,
+    password: generatedPassword,
+    email_confirm: true,
+    user_metadata: {
+      fullname: String(fullname).trim(),
+      username,
+      phone: cleanPhone,
+      address: String(address || '').trim(),
+      role,
+      pincode: pincode ? String(pincode).trim() : null,
+    },
+  });
+
+  if (authError || !createdAuth?.user) {
+    throw new AppError(
+      authError?.message || 'Could not provision account for user.',
+      400,
+      'USER_CREATE_FAILED'
+    );
+  }
+
+  return { userId: createdAuth.user.id, username, tempPassword: password ? null : generatedPassword };
+}
+
+export async function getShopkeepers(supabaseAdmin, status = '') {
+  const shops = await shopRepo.listAllShops(supabaseAdmin, status);
+  return attachShopDocuments(supabaseAdmin, shops);
+}
+
+export async function createShopkeeper(supabaseAdmin, adminId, body) {
+  const status = body.status || 'active';
+  const cleanEmail = String(body.email).trim().toLowerCase();
+  const cleanPhone = String(body.phone).replace(/\D/g, '').slice(-10);
+
+  const { userId, username, tempPassword } = await ensureAuthUserForRole(supabaseAdmin, {
+    email: cleanEmail,
+    fullname: body.ownerName,
+    phone: cleanPhone,
+    address: body.address,
+    pincode: body.pincode,
+    password: body.password || '',
+    role: status === 'active' ? 'shopkeeper' : 'customer',
+    prefix: 'shop',
+  });
+
+  const shop = await shopRepo.insertShop(supabaseAdmin, {
+    user_id: userId,
+    shop_name: String(body.shopName).trim(),
+    owner_name: String(body.ownerName).trim(),
+    email: cleanEmail,
+    phone: cleanPhone,
+    gst_number: body.gstNumber ? String(body.gstNumber).trim().toUpperCase() : null,
+    fssai_licence: String(body.fssaiLicence || '').trim(),
+    address: String(body.address).trim(),
+    city: String(body.city).trim(),
+    pincode: String(body.pincode).trim(),
+    status,
+    approved_by: status === 'active' ? adminId : null,
+    approved_at: status === 'active' ? new Date().toISOString() : null,
+  });
+
+  if (status === 'active') {
+    await financeRepo.insertNotification(supabaseAdmin, {
+      recipient_user_id: userId,
+      type: tempPassword ? 'shopkeeper_credentials' : 'shop_status_update',
+      title: `Shop Approved — ${shop.shop_name}`,
+      message: tempPassword
+        ? `Your shop (${shop.shop_name}) has been approved by Admin. Sign in at /shopkeeper/login using Username: ${username} and Password: ${tempPassword}.`
+        : `Your store (${shop.shop_name}) is now active on FreshCart.`,
+      metadata: {
+        shop_id: shop.shop_id,
+        shop_name: shop.shop_name,
+        status: 'active',
+        ...(tempPassword ? { username, temporaryPassword: tempPassword, login_route: '/shopkeeper/login' } : {}),
+      },
+    });
+  }
+
+  return { shopkeeper: await attachShopDocuments(supabaseAdmin, shop), tempPassword };
+}
+
+export async function updateShopkeeper(supabaseAdmin, adminId, shopId, body) {
+  const existingShop = await shopRepo.findShopById(supabaseAdmin, shopId);
+  const updates = {};
+  if (body.shopName !== undefined) updates.shop_name = String(body.shopName).trim();
+  if (body.ownerName !== undefined) updates.owner_name = String(body.ownerName).trim();
+  if (body.email !== undefined) updates.email = String(body.email).trim().toLowerCase();
+  if (body.phone !== undefined) updates.phone = String(body.phone).replace(/\D/g, '').slice(-10);
+  if (body.gstNumber !== undefined) {
+    updates.gst_number = body.gstNumber ? String(body.gstNumber).trim().toUpperCase() : null;
+  }
+  if (body.fssaiLicence !== undefined) updates.fssai_licence = String(body.fssaiLicence || '').trim();
+  if (body.address !== undefined) updates.address = String(body.address).trim();
+  if (body.city !== undefined) updates.city = String(body.city).trim();
+  if (body.pincode !== undefined) updates.pincode = String(body.pincode).trim();
+
+  if (body.status !== undefined) {
+    return applyShopStatusAndNotify(supabaseAdmin, adminId, existingShop, body.status, updates);
+  }
+
+  const updated = await shopRepo.updateShopById(supabaseAdmin, shopId, updates);
+  return attachShopDocuments(supabaseAdmin, updated);
+}
+
+export async function setShopkeeperStatus(supabaseAdmin, adminId, shopId, status) {
+  const existingShop = await shopRepo.findShopById(supabaseAdmin, shopId);
+  return applyShopStatusAndNotify(supabaseAdmin, adminId, existingShop, status);
 }
 
 export async function removeShopkeeper(supabaseAdmin, shopId) {
@@ -104,6 +396,11 @@ export async function setPincodeRule(supabaseAdmin, productId, { pincode, access
   });
 }
 
+export async function deletePincodeRule(supabaseAdmin, productId, pincode) {
+  await productRepo.deletePincodeRule(supabaseAdmin, productId, pincode);
+  return { deleted: true };
+}
+
 export async function getPincodeNeighbors(supabaseAdmin, sourcePincode = '') {
   return productRepo.listPincodeNeighbors(supabaseAdmin, sourcePincode);
 }
@@ -169,7 +466,7 @@ export async function resolveProductRequest(supabaseAdmin, adminId, id, status) 
     });
   }
 
-  return updated;
+  return attachShopDocuments(supabaseAdmin, updated);
 }
 
 export async function getShopStockMonitor(supabaseAdmin, { shopId = '', lowStockOnly = false } = {}) {
@@ -224,6 +521,70 @@ export async function getDeliveryPartners(supabaseAdmin, status = '') {
   return deliveryRepo.listDeliveryPartners(supabaseAdmin, status);
 }
 
+export async function createDeliveryPartner(supabaseAdmin, adminId, body) {
+  const status = body.status || 'active';
+  const cleanEmail = String(body.email).trim().toLowerCase();
+  const cleanPhone = String(body.phone).replace(/\D/g, '').slice(-10);
+
+  const { userId, tempPassword } = await ensureAuthUserForRole(supabaseAdmin, {
+    email: cleanEmail,
+    fullname: body.name,
+    phone: cleanPhone,
+    address: body.address || body.city,
+    pincode: body.pincode,
+    password: body.password || '',
+    role: status === 'active' ? 'delivery_partner' : 'customer',
+    prefix: 'rider',
+  });
+
+  const deliveryPartner = await deliveryRepo.insertDeliveryPartner(supabaseAdmin, {
+    user_id: userId,
+    name: String(body.name).trim(),
+    phone: cleanPhone,
+    city: String(body.city).trim(),
+    pincode: String(body.pincode).trim(),
+    vehicle_type: String(body.vehicleType || 'EV Scooter').trim(),
+    vehicle_number: body.vehicleNumber ? String(body.vehicleNumber).trim().toUpperCase() : null,
+    license_number: body.licenseNumber ? String(body.licenseNumber).trim().toUpperCase() : null,
+    status,
+    approved_by: status === 'active' ? adminId : null,
+    approved_at: status === 'active' ? new Date().toISOString() : null,
+  });
+
+  return { deliveryPartner, tempPassword };
+}
+
+export async function updateDeliveryPartner(supabaseAdmin, adminId, partnerId, body) {
+  const updates = {};
+  if (body.name !== undefined) updates.name = String(body.name).trim();
+  if (body.phone !== undefined) updates.phone = String(body.phone).replace(/\D/g, '').slice(-10);
+  if (body.city !== undefined) updates.city = String(body.city).trim();
+  if (body.pincode !== undefined) updates.pincode = String(body.pincode).trim();
+  if (body.vehicleType !== undefined) updates.vehicle_type = String(body.vehicleType).trim();
+  if (body.vehicleNumber !== undefined) {
+    updates.vehicle_number = body.vehicleNumber ? String(body.vehicleNumber).trim().toUpperCase() : null;
+  }
+  if (body.licenseNumber !== undefined) {
+    updates.license_number = body.licenseNumber ? String(body.licenseNumber).trim().toUpperCase() : null;
+  }
+  if (body.status !== undefined) {
+    updates.status = body.status;
+    updates.approved_by = body.status === 'active' ? adminId : null;
+    updates.approved_at = body.status === 'active' ? new Date().toISOString() : null;
+  }
+
+  const updated = await deliveryRepo.updateDeliveryPartnerById(supabaseAdmin, partnerId, updates);
+  if (body.status === 'active' && updated.user_id) {
+    await userRepo.updateUserById(supabaseAdmin, updated.user_id, { role: 'delivery_partner' });
+  }
+  return attachShopDocuments(supabaseAdmin, updated);
+}
+
+export async function removeDeliveryPartner(supabaseAdmin, partnerId) {
+  await deliveryRepo.deleteDeliveryPartnerById(supabaseAdmin, partnerId);
+  return { deleted: true };
+}
+
 export async function setDeliveryPartnerStatus(supabaseAdmin, adminId, partnerId, status) {
   const updated = await deliveryRepo.updateDeliveryPartnerById(supabaseAdmin, partnerId, {
     status,
@@ -244,7 +605,7 @@ export async function setDeliveryPartnerStatus(supabaseAdmin, adminId, partnerId
     });
   }
 
-  return updated;
+  return attachShopDocuments(supabaseAdmin, updated);
 }
 
 export async function getMargins(supabaseAdmin) {
@@ -282,6 +643,7 @@ export async function getRevenueReport(supabaseAdmin, { from = '', to = '', shop
         grossSales: 0,
         platformCommission: 0,
         shopkeeperEarnings: 0,
+        deliveryEarnings: 0,
         pendingSettlements: 0,
         paidSettlements: 0,
       });
@@ -293,6 +655,7 @@ export async function getRevenueReport(supabaseAdmin, { from = '', to = '', shop
     row.grossSales += Number(order.total_amount || 0);
     row.platformCommission += Number(order.platform_margin_amount || 0);
     row.shopkeeperEarnings += Number(order.shopkeeper_payout_amount || 0);
+    row.deliveryEarnings += Number(order.delivery_payout_amount || 0);
     if (order.settlement_status === 'paid') {
       row.paidSettlements += Number(order.shopkeeper_payout_amount || 0);
     } else {

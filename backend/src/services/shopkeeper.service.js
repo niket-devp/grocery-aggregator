@@ -14,8 +14,8 @@ async function getOwnedShopOrThrow(supabaseAdmin, userId) {
 }
 
 export async function registerShop(supabaseAdmin, user, body) {
-  const shop = await shopRepo.insertShop(supabaseAdmin, {
-    user_id: user.user_id,
+  const existing = await shopRepo.findShopByUserId(supabaseAdmin, user.user_id);
+  const payload = {
     shop_name: String(body.shopName).trim(),
     owner_name: String(body.ownerName || user.fullname).trim(),
     email: body.email || user.email,
@@ -26,8 +26,15 @@ export async function registerShop(supabaseAdmin, user, body) {
     city: String(body.city).trim(),
     pincode: String(body.pincode).trim(),
     opening_hours: body.openingHours || null,
-    status: 'pending',
-  });
+    status: existing?.status === 'active' ? 'active' : 'pending',
+  };
+
+  const shop = existing
+    ? await shopRepo.updateShopById(supabaseAdmin, existing.shop_id, payload)
+    : await shopRepo.insertShop(supabaseAdmin, {
+        user_id: user.user_id,
+        ...payload,
+      });
 
   if (Array.isArray(body.documents) && body.documents.length > 0) {
     await shopRepo.upsertDocuments(
@@ -46,6 +53,10 @@ export async function registerShop(supabaseAdmin, user, body) {
   return shop;
 }
 
+export async function getMyApplication(supabaseAdmin, userId) {
+  return shopRepo.findShopByUserId(supabaseAdmin, userId);
+}
+
 export async function getShopProfile(supabaseAdmin, userId) {
   return getOwnedShopOrThrow(supabaseAdmin, userId);
 }
@@ -54,22 +65,54 @@ export async function updateShopProfile(supabaseAdmin, userId, body) {
   const shop = await getOwnedShopOrThrow(supabaseAdmin, userId);
   const updates = {};
   if (body.shopName !== undefined) updates.shop_name = String(body.shopName).trim();
+  if (body.ownerName !== undefined) updates.owner_name = String(body.ownerName).trim();
   if (body.phone !== undefined) updates.phone = String(body.phone).replace(/\D/g, '').slice(-10);
+  if (body.gstNumber !== undefined) {
+    updates.gst_number = body.gstNumber ? String(body.gstNumber).trim().toUpperCase() : null;
+  }
+  if (body.fssaiLicence !== undefined) updates.fssai_licence = String(body.fssaiLicence || '').trim();
   if (body.address !== undefined) updates.address = String(body.address).trim();
+  if (body.city !== undefined) updates.city = String(body.city).trim();
+  if (body.pincode !== undefined) updates.pincode = String(body.pincode).trim();
   if (body.openingHours !== undefined) updates.opening_hours = body.openingHours;
   if (body.isAcceptingOrders !== undefined) {
     updates.is_accepting_orders = Boolean(body.isAcceptingOrders);
   }
-  return shopRepo.updateShopById(supabaseAdmin, shop.shop_id, updates);
+  const updated =
+    Object.keys(updates).length > 0
+      ? await shopRepo.updateShopById(supabaseAdmin, shop.shop_id, updates)
+      : shop;
+
+  if (Array.isArray(body.documents) && body.documents.length > 0) {
+    await shopRepo.upsertDocuments(
+      supabaseAdmin,
+      body.documents.map((doc) => ({
+        documentable_id: shop.shop_id,
+        documentable_type: 'shop',
+        document_type: doc.documentType,
+        document_number: doc.documentNumber || null,
+        file_name: doc.fileName,
+        file_url: doc.fileUrl,
+      }))
+    );
+  }
+
+  return updated;
 }
 
 export async function getCommonCatalog(supabaseAdmin, userId) {
   const shop = await getOwnedShopOrThrow(supabaseAdmin, userId);
-  const [products, permissions] = await Promise.all([
+  const [categories, products, permissions] = await Promise.all([
+    productRepo.listCategories(supabaseAdmin),
     productRepo.listMasterProducts(supabaseAdmin),
     productRepo.listShopPermissions(supabaseAdmin, shop.shop_id),
   ]);
-  return { products, permissions };
+  return { categories, products, permissions };
+}
+
+export async function listMyProductRequests(supabaseAdmin, userId) {
+  const shop = await getOwnedShopOrThrow(supabaseAdmin, userId);
+  return productRepo.listProductRequests(supabaseAdmin, shop.shop_id);
 }
 
 export async function requestSellingPermission(supabaseAdmin, userId, masterProductId) {
@@ -199,8 +242,8 @@ export async function rejectOrder(supabaseAdmin, userId, shopOrderId, reason = '
 }
 
 export async function updateShopOrderStatus(supabaseAdmin, userId, shopOrderId, nextStatus) {
-  if (!['preparing', 'ready_for_pickup', 'packed'].includes(nextStatus)) {
-    throw new AppError('Status must be preparing, ready_for_pickup, or packed.', 400, 'INVALID_STATUS');
+  if (!['preparing', 'ready_for_pickup', 'packed', 'picked_up'].includes(nextStatus)) {
+    throw new AppError('Status must be preparing, ready_for_pickup, packed, or picked_up.', 400, 'INVALID_STATUS');
   }
   const shop = await getOwnedShopOrThrow(supabaseAdmin, userId);
   const existing = await orderRepo.findShopOrderById(supabaseAdmin, shopOrderId);

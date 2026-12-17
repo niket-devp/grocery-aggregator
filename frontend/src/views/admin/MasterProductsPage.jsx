@@ -17,6 +17,19 @@ import EmptyState from '../../components/common/EmptyState';
 import { ADMIN_CATEGORY_OPTIONS } from '../../constants/categories';
 import { getProductAccessStatus, useAdmin } from '../../context/AdminContext';
 
+const UNIT_OPTIONS = [
+  { label: '1 kg', value: '1 kg' },
+  { label: '500 g', value: '500 g' },
+  { label: '250 g', value: '250 g' },
+  { label: '5 kg', value: '5 kg' },
+  { label: '1 L', value: '1 L' },
+  { label: '500 ml', value: '500 ml' },
+  { label: '750 ml', value: '750 ml' },
+  { label: '6 pcs', value: '6 pcs' },
+  { label: '12 pcs', value: '12 pcs' },
+  { label: '1 unit', value: '1 unit' },
+];
+
 const ACCESS_FILTER_OPTIONS = [
   { label: 'Allowed Products', value: 'allowed' },
   { label: 'Restricted Products', value: 'restricted' },
@@ -36,12 +49,16 @@ function parsePincodeList(raw) {
 function MasterProductsPage() {
   const {
     products,
+    categoryOptions = ADMIN_CATEGORY_OPTIONS,
     addProduct,
     updateProduct,
     removeProduct,
     setProductPincodeAccess,
     permissionRequests,
     resolvePermissionRequest,
+    pincodeNeighbors = [],
+    addPincodeNeighbor,
+    removePincodeNeighbor,
   } = useAdmin();
 
   const [search, setSearch] = useState('');
@@ -49,17 +66,24 @@ function MasterProductsPage() {
   const [pincodeFilter, setPincodeFilter] = useState('');
   const [showCatalog, setShowCatalog] = useState(true);
   const [showRequests, setShowRequests] = useState(true);
-  const [feedback, setFeedback] = useState('');
+  const [showNeighbors, setShowNeighbors] = useState(false);
+  const [feedback, setFeedback] = useState(null);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [name, setName] = useState('');
-  const [category, setCategory] = useState('Dairy & Bakery');
+  const [category, setCategory] = useState(categoryOptions[0]?.value || 'Dairy & Bakery');
+  const [unit, setUnit] = useState('1 kg');
   const [mrp, setMrp] = useState('');
   const [threshold, setThreshold] = useState('10');
   const [allowedInput, setAllowedInput] = useState('');
   const [restrictedInput, setRestrictedInput] = useState('');
   const [formError, setFormError] = useState('');
+
+  const [sourcePinDraft, setSourcePinDraft] = useState('');
+  const [nearestPinDraft, setNearestPinDraft] = useState('');
+  const [distanceDraft, setDistanceDraft] = useState('2.5');
+  const [neighborError, setNeighborError] = useState('');
 
   const [pincodeModalProductId, setPincodeModalProductId] = useState(null);
   const [pincodeDraft, setPincodeDraft] = useState('');
@@ -111,7 +135,8 @@ function MasterProductsPage() {
   const openAddModal = () => {
     setEditingProduct(null);
     setName('');
-    setCategory('Dairy & Bakery');
+    setCategory(categoryOptions[0]?.value || 'Dairy & Bakery');
+    setUnit('1 kg');
     setMrp('');
     setThreshold('10');
     setAllowedInput('');
@@ -123,7 +148,8 @@ function MasterProductsPage() {
   const openEditModal = (product) => {
     setEditingProduct(product);
     setName(product.name);
-    setCategory(product.category);
+    setCategory(product.category || categoryOptions[0]?.value || 'Dairy & Bakery');
+    setUnit(product.unit || '1 kg');
     setMrp(String(product.mrp));
     setThreshold(String(product.threshold ?? 10));
     setAllowedInput((product.allowedPincodes || []).join(', '));
@@ -132,7 +158,7 @@ function MasterProductsPage() {
     setIsModalOpen(true);
   };
 
-  const handleSave = (event) => {
+  const handleSave = async (event) => {
     event.preventDefault();
     const numericThreshold = Number(threshold);
     if (
@@ -151,32 +177,42 @@ function MasterProductsPage() {
     );
 
     if (editingProduct) {
-      updateProduct(editingProduct.id, {
+      const res = await updateProduct(editingProduct.id, {
         name: name.trim(),
         category,
+        unit,
         mrp: Number(mrp),
         threshold: numericThreshold,
         allowedPincodes,
         restrictedPincodes,
       });
-      setFeedback(`Updated ${name.trim()} in master catalog.`);
+      if (res?.ok === false) {
+        setFormError(res.error || 'Could not update product.');
+        return;
+      }
+      setFeedback({ variant: 'success', text: `Updated ${name.trim()} in master catalog.` });
     } else {
-      addProduct({
+      const res = await addProduct({
         name: name.trim(),
         category,
+        unit,
         mrp: Number(mrp),
         threshold: numericThreshold,
         allowedPincodes,
         restrictedPincodes,
       });
-      setFeedback(`Added ${name.trim()} to master catalog.`);
+      if (res?.ok === false) {
+        setFormError(res.error || 'Could not create product.');
+        return;
+      }
+      setFeedback({ variant: 'success', text: `Added ${name.trim()} to master catalog.` });
     }
     setIsModalOpen(false);
   };
 
-  const handlePincodeAction = (action, targetPincode = pincodeDraft) => {
+  const handlePincodeAction = async (action, targetPincode = pincodeDraft) => {
     if (!pincodeModalProduct) return;
-    const res = setProductPincodeAccess({
+    const res = await setProductPincodeAccess({
       productId: pincodeModalProduct.id,
       pincode: targetPincode,
       action,
@@ -189,9 +225,30 @@ function MasterProductsPage() {
     if (targetPincode === pincodeDraft) {
       setPincodeDraft('');
     }
-    setFeedback(
-      `Updated pincode ${targetPincode} (${action}) for ${pincodeModalProduct.name}.`
-    );
+    setFeedback({
+      variant: 'success',
+      text: `Updated pincode ${targetPincode} (${action}) for ${pincodeModalProduct.name}.`,
+    });
+  };
+
+  const handleSaveNeighbor = async (event) => {
+    event.preventDefault();
+    const res = await addPincodeNeighbor({
+      sourcePincode: sourcePinDraft,
+      nearestPincode: nearestPinDraft,
+      distanceKm: distanceDraft,
+    });
+    if (!res?.ok) {
+      setNeighborError(res?.error || 'Could not save neighbor mapping.');
+      return;
+    }
+    setNeighborError('');
+    setSourcePinDraft('');
+    setNearestPinDraft('');
+    setFeedback({
+      variant: 'success',
+      text: `Saved 1-level fallback: ${res.neighbor.source_pincode} → ${res.neighbor.nearest_pincode}.`,
+    });
   };
 
   const productColumns = [
@@ -231,6 +288,13 @@ function MasterProductsPage() {
     { key: 'shopName', header: 'Shopkeeper' },
     { key: 'productName', header: 'Requested Product' },
     {
+      key: 'kindLabel',
+      header: 'Request Type',
+      render: (row) => (
+        <span className="text-muted">{row.kindLabel || 'Catalog Permission'}</span>
+      ),
+    },
+    {
       key: 'status',
       header: 'Status',
       render: (row) => <StatusBadge status={row.status} />,
@@ -245,14 +309,28 @@ function MasterProductsPage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => resolvePermissionRequest(row.id, 'approved')}
+              onClick={async () => {
+                const res = await resolvePermissionRequest(row.id, 'approved');
+                if (res?.ok === false) {
+                  setFeedback({ variant: 'danger', text: res.error || 'Could not approve request.' });
+                  return;
+                }
+                setFeedback({ variant: 'success', text: `Approved request for ${row.productName}.` });
+              }}
             >
               Approve
             </Button>
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => resolvePermissionRequest(row.id, 'rejected')}
+              onClick={async () => {
+                const res = await resolvePermissionRequest(row.id, 'rejected');
+                if (res?.ok === false) {
+                  setFeedback({ variant: 'danger', text: res.error || 'Could not reject request.' });
+                  return;
+                }
+                setFeedback({ variant: 'success', text: `Rejected request for ${row.productName}.` });
+              }}
             >
               Reject
             </Button>
@@ -260,6 +338,29 @@ function MasterProductsPage() {
         ) : (
           <span className="text-muted">Reviewed</span>
         ),
+    },
+  ];
+
+  const neighborColumns = [
+    { key: 'source_pincode', header: 'Source Pincode' },
+    { key: 'nearest_pincode', header: 'Fallback Nearest Pincode' },
+    { key: 'distance_km', header: 'Distance (km)', align: 'right' },
+    {
+      key: 'actions',
+      header: 'Action',
+      align: 'right',
+      render: (row) => (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={async () => {
+            await removePincodeNeighbor(row.pincode_neighbors_id || row.id);
+            setFeedback({ variant: 'success', text: 'Removed fallback pincode mapping.' });
+          }}
+        >
+          Remove
+        </Button>
+      ),
     },
   ];
 
@@ -272,7 +373,11 @@ function MasterProductsPage() {
       />
 
       {feedback && (
-        <Notification variant="success" message={feedback} onDismiss={() => setFeedback('')} />
+        <Notification
+          variant={feedback.variant}
+          message={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
       <div className="grid grid-3">
@@ -304,6 +409,15 @@ function MasterProductsPage() {
             onClick={() => setShowRequests((prev) => !prev)}
           >
             Selling Permission Requests ({permissionRequests.length})
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={showNeighbors ? 'primary' : 'outline'}
+            aria-pressed={showNeighbors}
+            onClick={() => setShowNeighbors((prev) => !prev)}
+          >
+            Nearest Pincode Fallbacks ({pincodeNeighbors.length})
           </Button>
           {(!showCatalog || !showRequests) && (
             <Button
@@ -379,7 +493,55 @@ function MasterProductsPage() {
         </Card>
       )}
 
-      {!showCatalog && !showRequests && (
+      {showNeighbors && (
+        <Card
+          title="1-Level Nearest Pincode Fallbacks"
+          subtitle="If no store has stock in Source Pincode, storefront checks these direct nearest pincodes (1-hop only)."
+        >
+          <div className="stack-md">
+            <form className="grid grid-4" onSubmit={handleSaveNeighbor}>
+              <Input
+                id="neighbor-source-pin"
+                label="Source Pincode"
+                maxLength={6}
+                placeholder="411001"
+                value={sourcePinDraft}
+                onChange={(e) => setSourcePinDraft(e.target.value)}
+              />
+              <Input
+                id="neighbor-nearest-pin"
+                label="Nearest Pincode"
+                maxLength={6}
+                placeholder="411004"
+                value={nearestPinDraft}
+                onChange={(e) => setNearestPinDraft(e.target.value)}
+              />
+              <Input
+                id="neighbor-distance"
+                label="Distance (km)"
+                type="number"
+                step="0.1"
+                value={distanceDraft}
+                onChange={(e) => setDistanceDraft(e.target.value)}
+                error={neighborError}
+              />
+              <div className="field" style={{ justifyContent: 'flex-end' }}>
+                <Button type="submit" size="sm">
+                  Save Mapping
+                </Button>
+              </div>
+            </form>
+            <DataTable
+              columns={neighborColumns}
+              data={pincodeNeighbors}
+              rowKey={(r) => r.pincode_neighbors_id || r.id}
+              ariaLabel="Nearest pincode fallback table"
+            />
+          </div>
+        </Card>
+      )}
+
+      {!showCatalog && !showRequests && !showNeighbors && (
         <EmptyState
           icon="📋"
           title="No section selected"
@@ -411,13 +573,22 @@ function MasterProductsPage() {
             onChange={(e) => setName(e.target.value)}
             required
           />
-          <Dropdown
-            id="mp-category"
-            label="Category"
-            options={ADMIN_CATEGORY_OPTIONS}
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          />
+          <div className="grid grid-2">
+            <Dropdown
+              id="mp-category"
+              label="Category"
+              options={categoryOptions}
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            />
+            <Dropdown
+              id="mp-unit"
+              label="Unit"
+              options={UNIT_OPTIONS}
+              value={unit}
+              onChange={(e) => setUnit(e.target.value)}
+            />
+          </div>
           <div className="grid grid-2">
             <Input
               id="mp-mrp"
@@ -570,9 +741,15 @@ function MasterProductsPage() {
         message={deleteTarget ? `Remove ${deleteTarget.name} from master catalog?` : ''}
         confirmLabel="Remove"
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => {
-          removeProduct(deleteTarget.id);
+        onConfirm={async () => {
+          const target = deleteTarget;
           setDeleteTarget(null);
+          const res = await removeProduct(target.id);
+          if (res?.ok === false) {
+            setFeedback({ variant: 'danger', text: res.error || 'Could not remove product.' });
+          } else {
+            setFeedback({ variant: 'success', text: `Removed ${target.name} from master catalog.` });
+          }
         }}
       />
     </div>

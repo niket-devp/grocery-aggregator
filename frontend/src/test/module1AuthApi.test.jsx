@@ -6,6 +6,8 @@ import TestAppRouter from './TestAppRouter';
 import ProfilePanel from '../components/domain/ProfilePanel';
 import { apiRequest, clearAccessToken, getAccessToken, setAccessToken } from '../api/apiClient';
 import { changePasswordApi, forgotPasswordApi, loginApi, logoutApi, signupApi } from '../api/authApi';
+import { mergeSelectedFiles, uploadFileApi } from '../api/uploadApi';
+import { uploadShopDocuments } from '../api/shopkeeperApi';
 
 describe('Module 1: Core API Client, Auth & Upload Integration', () => {
   it('stores and forwards role-scoped Bearer tokens and parses standardized API errors', async () => {
@@ -90,6 +92,43 @@ describe('Module 1: Core API Client, Auth & Upload Integration', () => {
     await logoutApi('customer');
     expect(getAccessToken('customer')).toBe('');
     expect(fetchSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it('preserves exact single-word fullname and username on RegisterPage without appending User or random suffix', async () => {
+    const user = userEvent.setup();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      headers: { get: () => 'application/json' },
+      json: async () => ({
+        success: true,
+        data: {
+          user: { user_id: 'u-niket', fullname: 'niket', username: 'niket', email: 'niket@example.com' },
+        },
+      }),
+    });
+
+    const view = render(
+      <NextMemoryRouter initialEntries={['/register']}>
+        <TestAppRouter />
+      </NextMemoryRouter>
+    );
+
+    await user.type(screen.getByLabelText(/Full Name/), 'niket');
+    await user.type(screen.getByLabelText(/Username/), 'niket');
+    await user.type(screen.getByLabelText(/Email/), 'niket@example.com');
+    await user.type(screen.getByLabelText(/Phone Number/), '9876543210');
+    await user.type(screen.getByLabelText(/Password/), 'Secret@123');
+    await user.click(screen.getByRole('button', { name: 'Create Account' }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+    const sentBody = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    expect(sentBody.fullname).toBe('niket');
+    expect(sentBody.lastName).toBe('');
+    expect(sentBody.username).toBe('niket');
+    view.unmount();
   });
 
   it('displays backend 401 error on LoginPage and navigates when backend login succeeds', async () => {
@@ -211,5 +250,133 @@ describe('Module 1: Core API Client, Auth & Upload Integration', () => {
 
     expect(await screen.findByText('Password updated successfully.')).toBeInTheDocument();
     expect(getAccessToken('customer')).toBe('refreshed-jwt-456');
+  });
+
+  it('supports object and positional arguments in uploadFileApi and rejects invalid non-Blob files', async () => {
+    await expect(uploadFileApi({ folder: 'shops', file: null, role: 'customer' })).rejects.toThrow(
+      'Please select a valid image or PDF file to upload.'
+    );
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          success: true,
+          data: {
+            file: {
+              bucket: 'freshcart-uploads',
+              path: 'shops/a.png',
+              publicUrl: 'https://cdn.example.com/shops/a.png',
+              contentType: 'image/png',
+              sizeBytes: 4,
+            },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          success: true,
+          data: {
+            file: {
+              bucket: 'freshcart-uploads',
+              path: 'documents/b.pdf',
+              publicUrl: 'https://cdn.example.com/documents/b.pdf',
+              contentType: 'application/pdf',
+              sizeBytes: 5,
+            },
+          },
+        }),
+      });
+
+    const pngFile = new File(['abcd'], 'store.png', { type: 'image/png' });
+    const pdfFile = new File(['%PDF-'], 'gst.pdf', { type: 'application/pdf' });
+
+    const resObj = await uploadFileApi({ folder: 'shops', file: pngFile, role: 'customer' });
+    const resPos = await uploadFileApi(pdfFile, { folder: 'documents', role: 'shopkeeper' });
+
+    expect(resObj.publicUrl).toBe('https://cdn.example.com/shops/a.png');
+    expect(resPos.publicUrl).toBe('https://cdn.example.com/documents/b.pdf');
+    expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toMatchObject({
+      folder: 'shops',
+      fileName: 'store.png',
+      contentType: 'image/png',
+    });
+    expect(JSON.parse(fetchSpy.mock.calls[1][1].body)).toMatchObject({
+      folder: 'documents',
+      fileName: 'gst.pdf',
+      contentType: 'application/pdf',
+    });
+  });
+
+  it('merges selected files without duplicates and uploads multiple photos and PDFs with distinct documentType keys', async () => {
+    const p1 = new File(['p1'], 'front.jpg', { type: 'image/jpeg', lastModified: 100 });
+    const p2 = new File(['p2'], 'aisle.png', { type: 'image/png', lastModified: 200 });
+    const p1Dup = new File(['p1'], 'front.jpg', { type: 'image/jpeg', lastModified: 100 });
+    const d1 = new File(['d1'], 'gst.pdf', { type: 'application/pdf', lastModified: 300 });
+    const d2 = new File(['d2'], 'fssai.pdf', { type: 'application/pdf', lastModified: 400 });
+
+    const mergedPhotos = mergeSelectedFiles([p1], [p1Dup, p2]);
+    expect(mergedPhotos).toHaveLength(2);
+    expect(mergedPhotos.map((f) => f.name)).toEqual(['front.jpg', 'aisle.png']);
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, options) => {
+      const parsed = JSON.parse(options.body);
+      return {
+        ok: true,
+        status: 201,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          success: true,
+          data: {
+            file: {
+              bucket: 'freshcart-uploads',
+              path: `${parsed.folder}/${parsed.fileName}`,
+              publicUrl: `https://cdn.example.com/${parsed.folder}/${parsed.fileName}`,
+              contentType: parsed.contentType,
+              sizeBytes: 2,
+            },
+          },
+        }),
+      };
+    });
+
+    const docs = await uploadShopDocuments({
+      photoFiles: [p1, p2],
+      documentFiles: [d1, d2],
+      gstNumber: '27ABCDE1234F1Z5',
+      role: 'customer',
+    });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(docs).toEqual([
+      {
+        documentType: 'shop_photo',
+        fileName: 'front.jpg',
+        fileUrl: 'https://cdn.example.com/shops/front.jpg',
+      },
+      {
+        documentType: 'shop_photo_2',
+        fileName: 'aisle.png',
+        fileUrl: 'https://cdn.example.com/shops/aisle.png',
+      },
+      {
+        documentType: 'gst_or_license',
+        documentNumber: '27ABCDE1234F1Z5',
+        fileName: 'gst.pdf',
+        fileUrl: 'https://cdn.example.com/documents/gst.pdf',
+      },
+      {
+        documentType: 'gst_or_license_2',
+        documentNumber: '27ABCDE1234F1Z5',
+        fileName: 'fssai.pdf',
+        fileUrl: 'https://cdn.example.com/documents/fssai.pdf',
+      },
+    ]);
   });
 });

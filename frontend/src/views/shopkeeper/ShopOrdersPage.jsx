@@ -22,8 +22,15 @@ const STATUS_OPTIONS = [
 ];
 
 function ShopOrdersPage() {
-  const { orders, acceptOrder, rejectOrder, packOrder, markOrderPickedUp } =
-    useShopkeeper();
+  const {
+    orders,
+    returnedOrders = [],
+    acceptOrder,
+    rejectOrder,
+    packOrder,
+    markOrderPickedUp,
+    receiveReturnedOrder,
+  } = useShopkeeper();
 
   const [statusFilter, setStatusFilter] = useState('');
   const [detailOrder, setDetailOrder] = useState(null);
@@ -39,8 +46,8 @@ function ShopOrdersPage() {
       }));
   }, [orders, statusFilter]);
 
-  const handleAccept = (order) => {
-    const result = acceptOrder(order.id);
+  const handleAccept = async (order) => {
+    const result = await acceptOrder(order.id);
     if (result.ok) {
       setFeedback({
         variant: 'success',
@@ -51,9 +58,9 @@ function ShopOrdersPage() {
     }
   };
 
-  const handleRejectConfirm = () => {
+  const handleRejectConfirm = async () => {
     if (!rejectTarget) return;
-    const result = rejectOrder(rejectTarget.id);
+    const result = await rejectOrder(rejectTarget.id);
     if (result.ok) {
       setFeedback({
         variant: 'warning',
@@ -97,8 +104,8 @@ function ShopOrdersPage() {
           {row.status === 'accepted' && (
             <Button
               size="sm"
-              onClick={() => {
-                const res = packOrder(row.id);
+              onClick={async () => {
+                const res = await packOrder(row.id);
                 setFeedback(
                   res.ok
                     ? { variant: 'info', text: `Marked ${row.id} as packed.` }
@@ -113,8 +120,8 @@ function ShopOrdersPage() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => {
-                const res = markOrderPickedUp(row.id);
+              onClick={async () => {
+                const res = await markOrderPickedUp(row.id);
                 setFeedback(
                   res.ok
                     ? { variant: 'success', text: `${row.id} handed over for pickup.` }
@@ -202,6 +209,50 @@ function ShopOrdersPage() {
         onCancel={() => setRejectTarget(null)}
         onConfirm={handleRejectConfirm}
       />
+
+      {returnedOrders.length > 0 && (
+        <Card
+          title="Returned Orders"
+          subtitle="Confirm receipt of returned items to automatically restore inventory."
+        >
+          <div className="stack-sm">
+            {returnedOrders.map((ret) => (
+              <div key={ret.id} className="row-between">
+                <div>
+                  <strong>
+                    {ret.orderId} — {ret.productName} (×{ret.quantity})
+                  </strong>
+                  <p className="text-muted">
+                    {ret.customer} • Reason: {ret.reason}
+                  </p>
+                </div>
+                <div className="row-wrap">
+                  <StatusBadge status={ret.status} />
+                  {!ret.restocked && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        const res = await receiveReturnedOrder(ret.id);
+                        setFeedback(
+                          res.ok
+                            ? {
+                                variant: 'success',
+                                text: `Return ${ret.orderId} received and stock restored.`,
+                              }
+                            : { variant: 'danger', text: res.error }
+                        );
+                      }}
+                    >
+                      Receive Return
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

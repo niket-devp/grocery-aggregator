@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
 const PINCODE_STORAGE_KEY = 'freshcart-pincode';
 const LOCATION_STORAGE_KEY = 'freshcart-location-details';
@@ -22,8 +22,21 @@ function getInitialLocationDetails() {
 }
 
 export function PincodeProvider({ children, initialPincode = '' }) {
-  const [pincode, setPincodeState] = useState(() => initialPincode || getInitialPincode());
-  const [locationDetails, setLocationDetailsState] = useState(getInitialLocationDetails);
+  const [pincode, setPincodeState] = useState(() => initialPincode || '');
+  const [locationDetails, setLocationDetailsState] = useState(null);
+
+  useEffect(() => {
+    if (!initialPincode) {
+      const savedPincode = getInitialPincode();
+      if (savedPincode) {
+        setPincodeState(savedPincode);
+      }
+    }
+    const savedDetails = getInitialLocationDetails();
+    if (savedDetails) {
+      setLocationDetailsState(savedDetails);
+    }
+  }, [initialPincode]);
 
   const setPincode = (nextPincode, details = null) => {
     setPincodeState(nextPincode);

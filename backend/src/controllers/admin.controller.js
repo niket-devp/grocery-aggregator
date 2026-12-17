@@ -7,6 +7,21 @@ export const listShopkeepers = asyncHandler(async (req, res) => {
   return sendSuccess(res, { data: { shopkeepers } });
 });
 
+export const createShopkeeper = asyncHandler(async (req, res) => {
+  const data = await adminService.createShopkeeper(req.supabaseAdmin, req.user.user_id, req.body);
+  return sendSuccess(res, { statusCode: 201, message: 'Shopkeeper created.', data });
+});
+
+export const updateShopkeeper = asyncHandler(async (req, res) => {
+  const shopkeeper = await adminService.updateShopkeeper(
+    req.supabaseAdmin,
+    req.user.user_id,
+    req.params.shopId,
+    req.body
+  );
+  return sendSuccess(res, { message: 'Shopkeeper updated.', data: { shopkeeper } });
+});
+
 export const updateShopkeeperStatus = asyncHandler(async (req, res) => {
   const shopkeeper = await adminService.setShopkeeperStatus(
     req.supabaseAdmin,
@@ -82,6 +97,15 @@ export const setProductPincodeRule = asyncHandler(async (req, res) => {
     req.body
   );
   return sendSuccess(res, { message: 'Pincode access rule updated.', data: { rule } });
+});
+
+export const deleteProductPincodeRule = asyncHandler(async (req, res) => {
+  const data = await adminService.deletePincodeRule(
+    req.supabaseAdmin,
+    req.params.productId,
+    req.params.pincode
+  );
+  return sendSuccess(res, { message: 'Pincode access rule removed.', data });
 });
 
 export const listPincodeNeighbors = asyncHandler(async (req, res) => {
@@ -169,6 +193,30 @@ export const listDeliveryPartners = asyncHandler(async (req, res) => {
     req.query.status || ''
   );
   return sendSuccess(res, { data: { deliveryPartners } });
+});
+
+export const createDeliveryPartner = asyncHandler(async (req, res) => {
+  const data = await adminService.createDeliveryPartner(
+    req.supabaseAdmin,
+    req.user.user_id,
+    req.body
+  );
+  return sendSuccess(res, { statusCode: 201, message: 'Delivery partner created.', data });
+});
+
+export const updateDeliveryPartner = asyncHandler(async (req, res) => {
+  const deliveryPartner = await adminService.updateDeliveryPartner(
+    req.supabaseAdmin,
+    req.user.user_id,
+    req.params.partnerId,
+    req.body
+  );
+  return sendSuccess(res, { message: 'Delivery partner updated.', data: { deliveryPartner } });
+});
+
+export const deleteDeliveryPartner = asyncHandler(async (req, res) => {
+  const data = await adminService.removeDeliveryPartner(req.supabaseAdmin, req.params.partnerId);
+  return sendSuccess(res, { message: 'Delivery partner removed.', data });
 });
 
 export const updateDeliveryPartnerStatus = asyncHandler(async (req, res) => {

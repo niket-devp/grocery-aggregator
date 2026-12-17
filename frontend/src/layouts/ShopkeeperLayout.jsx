@@ -14,7 +14,9 @@ function ShopkeeperLayout({ children }) {
   const shopkeeper = useShopkeeper();
   const shopAccess = useShopkeeperAccess();
   const availability = shopkeeper?.shopProfile?.availability || 'active';
-  const unreadAlerts = (shopAccess?.shopStockAlerts || []).filter((a) => !a.read).length;
+  const unreadAlerts =
+    (shopAccess?.shopStockAlerts || []).filter((a) => !a.read).length +
+    (shopkeeper?.shopNotifications || []).filter((n) => !n.read).length;
 
   const handleLogout = () => {
     if (shopAccess) {

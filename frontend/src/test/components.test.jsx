@@ -18,6 +18,7 @@ import LoadingIndicator from '../components/common/LoadingIndicator';
 import EmptyState from '../components/common/EmptyState';
 import ProductCard from '../components/domain/ProductCard';
 import CategoryCard from '../components/domain/CategoryCard';
+import NotificationTypeCard from '../components/domain/NotificationTypeCard';
 import RatingStars from '../components/common/RatingStars';
 import OrderStatusStepper from '../components/domain/OrderStatusStepper';
 import BarChart from '../components/common/BarChart';
@@ -202,6 +203,21 @@ describe('Display & Feedback Components', () => {
 
     rerender(<Notification variant="info" title="Order Updated" message="Packed" />);
     expect(screen.getByRole('status')).toBeInTheDocument();
+  });
+
+  it('shows the notification delete action only after the notification is read', async () => {
+    const user = userEvent.setup();
+    const onDismiss = vi.fn();
+    const notif = { id: 'notif-1', title: 'Order update', message: 'Your order is ready.' };
+    const { rerender } = render(
+      <NotificationTypeCard notif={{ ...notif, read: false }} onDismiss={onDismiss} />
+    );
+
+    expect(screen.queryByRole('button', { name: 'Dismiss notification' })).not.toBeInTheDocument();
+
+    rerender(<NotificationTypeCard notif={{ ...notif, read: true }} onDismiss={onDismiss} />);
+    await user.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
   it('renders LoadingIndicator and EmptyState', () => {

@@ -39,11 +39,11 @@ function InventoryPricingPage() {
     setAdjustError('');
   };
 
-  const handleSave = (event) => {
+  const handleSave = async (event) => {
     event.preventDefault();
     if (!editingItem) return;
 
-    const result = updateProductInventory({
+    const result = await updateProductInventory({
       productId: editingItem.id,
       stock,
       threshold,
@@ -57,7 +57,7 @@ function InventoryPricingPage() {
     setEditingItem(null);
   };
 
-  const handleAdjustSave = (event) => {
+  const handleAdjustSave = async (event) => {
     event.preventDefault();
     if (!adjustTarget) return;
 
@@ -70,7 +70,7 @@ function InventoryPricingPage() {
     const nextStock =
       adjustMode === 'add' ? adjustTarget.stock + delta : adjustTarget.stock - delta;
 
-    const result = updateProductInventory({
+    const result = await updateProductInventory({
       productId: adjustTarget.id,
       stock: nextStock,
       threshold: adjustTarget.threshold,

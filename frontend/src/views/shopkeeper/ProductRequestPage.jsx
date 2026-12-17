@@ -14,18 +14,19 @@ import { formatUnitValue, MEASUREMENT_UNIT_OPTIONS } from '../../constants/units
 import { useShopkeeper } from '../../context/ShopkeeperContext';
 
 function ProductRequestPage() {
-  const { productRequests, submitProductRequest } = useShopkeeper();
+  const { productRequests, submitProductRequest, categoryOptions = ADMIN_CATEGORY_OPTIONS } =
+    useShopkeeper();
 
   const [productName, setProductName] = useState('');
-  const [category, setCategory] = useState('Dairy & Bakery');
+  const [category, setCategory] = useState(categoryOptions[0]?.value || 'Dairy & Bakery');
   const [unitQuantity, setUnitQuantity] = useState('');
   const [unit, setUnit] = useState('ml');
   const [proposedMrp, setProposedMrp] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState(null);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     if (!productName.trim() || Number(unitQuantity) <= 0 || !unit.trim() || Number(proposedMrp) <= 0) {
       setError('Enter product name, positive quantity, unit, and a valid positive MRP.');
@@ -34,14 +35,21 @@ function ProductRequestPage() {
 
     setError('');
     const formattedUnit = formatUnitValue(unitQuantity, unit);
-    submitProductRequest({
+    const res = await submitProductRequest({
       productName,
       category,
       unit: formattedUnit,
       proposedMrp,
       notes,
     });
-    setFeedback(`Product request for "${productName.trim()}" submitted to Admin.`);
+    if (res?.ok === false) {
+      setFeedback({ variant: 'danger', text: res.error || 'Could not submit product request.' });
+      return;
+    }
+    setFeedback({
+      variant: 'success',
+      text: `Product request for "${productName.trim()}" submitted to Admin.`,
+    });
     setProductName('');
     setUnitQuantity('');
     setUnit('ml');
@@ -70,7 +78,11 @@ function ProductRequestPage() {
       />
 
       {feedback && (
-        <Notification variant="success" message={feedback} onDismiss={() => setFeedback('')} />
+        <Notification
+          variant={feedback.variant}
+          message={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
       <Card title="Submit New Product Request">
@@ -86,7 +98,7 @@ function ProductRequestPage() {
           <Dropdown
             id="req-prod-category"
             label="Category"
-            options={ADMIN_CATEGORY_OPTIONS}
+            options={categoryOptions}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           />

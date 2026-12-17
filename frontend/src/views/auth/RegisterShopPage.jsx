@@ -1,7 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { getAccessToken } from '../../api/apiClient';
+import { mergeSelectedFiles } from '../../api/uploadApi';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
@@ -15,7 +17,7 @@ import './RegisterShopPage.css';
 
 function RegisterShopPage() {
   const { customer, isAuthenticated } = useCustomer();
-  const { submittedRequest, submitShopRequest } = useShopAccess();
+  const { submittedRequest, submitShopRequest, fetchMyShopApplication } = useShopAccess();
   const isRequestApproved = submittedRequest?.status === 'active';
 
   const [name, setName] = useState('');
@@ -27,11 +29,19 @@ function RegisterShopPage() {
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
   const [pincode, setPincode] = useState('');
-  const [photoName, setPhotoName] = useState('');
-  const [documentName, setDocumentName] = useState('');
+  const [photoFiles, setPhotoFiles] = useState([]);
+  const [documentFiles, setDocumentFiles] = useState([]);
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [detectingLoc, setDetectingLoc] = useState(false);
   const [locNotice, setLocNotice] = useState('');
+
+  useEffect(() => {
+    if (isAuthenticated && getAccessToken('customer')) {
+      fetchMyShopApplication();
+    }
+  }, [isAuthenticated, fetchMyShopApplication]);
 
   const handleDetectLocation = async () => {
     setLocNotice('');
@@ -82,7 +92,7 @@ function RegisterShopPage() {
     );
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
     const digits = mobile.replace(/\D/g, '');
@@ -104,7 +114,9 @@ function RegisterShopPage() {
     }
 
     setErrors({});
-    submitShopRequest({
+    setSubmitError('');
+    setSubmitting(true);
+    const res = await submitShopRequest({
       name,
       shopName,
       phone: digits,
@@ -115,9 +127,17 @@ function RegisterShopPage() {
       address,
       city,
       pincode,
-      photoName,
-      documentName,
+      photoName: photoFiles.map((f) => f.name).join(', '),
+      documentName: documentFiles.map((f) => f.name).join(', '),
+      photoFile: photoFiles[0] || null,
+      photoFiles,
+      documentFile: documentFiles[0] || null,
+      documentFiles,
     });
+    setSubmitting(false);
+    if (res?.ok === false) {
+      setSubmitError(res.error || 'Could not submit shop registration.');
+    }
   };
 
   return (
@@ -192,6 +212,11 @@ function RegisterShopPage() {
           </div>
         ) : (
           <form className="grid grid-2" onSubmit={handleSubmit} noValidate>
+            {submitError && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <Notification variant="danger" message={submitError} onDismiss={() => setSubmitError('')} />
+              </div>
+            )}
             <Input
               id="shop-req-name"
               label="Your Name"
@@ -316,26 +341,82 @@ function RegisterShopPage() {
               />
             </div>
 
-            <Input
-              id="shop-req-photo"
-              label="Shop Photo"
-              type="file"
-              accept="image/*"
-              helperText={photoName ? `Selected: ${photoName}` : 'Upload storefront photo'}
-              onChange={(e) => setPhotoName(e.target.files?.[0]?.name || '')}
-            />
+            <div className="stack-sm">
+              <Input
+                id="shop-req-photo"
+                label="Shop Photo"
+                type="file"
+                accept="image/*"
+                multiple
+                helperText={
+                  photoFiles.length > 0
+                    ? `Selected (${photoFiles.length}): ${photoFiles.map((f) => f.name).join(', ')}`
+                    : 'Upload one or more storefront photos'
+                }
+                onChange={(e) => {
+                  const next = mergeSelectedFiles(photoFiles, e.target.files);
+                  setPhotoFiles(next);
+                  e.target.value = '';
+                }}
+              />
+              {photoFiles.length > 0 && (
+                <div className="row-wrap">
+                  {photoFiles.map((file, idx) => (
+                    <Button
+                      key={`${file.name}-${idx}`}
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        setPhotoFiles((prev) => prev.filter((_, itemIdx) => itemIdx !== idx))
+                      }
+                    >
+                      {file.name} ×
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
 
-            <Input
-              id="shop-req-document"
-              label="Required Documents (GST / KYC)"
-              type="file"
-              accept=".pdf,image/*"
-              helperText={documentName ? `Selected: ${documentName}` : 'Upload PDF or image'}
-              onChange={(e) => setDocumentName(e.target.files?.[0]?.name || '')}
-            />
+            <div className="stack-sm">
+              <Input
+                id="shop-req-document"
+                label="Required Documents (GST / KYC)"
+                type="file"
+                accept=".pdf,image/*"
+                multiple
+                helperText={
+                  documentFiles.length > 0
+                    ? `Selected (${documentFiles.length}): ${documentFiles.map((f) => f.name).join(', ')}`
+                    : 'Upload one or more PDFs or images'
+                }
+                onChange={(e) => {
+                  const next = mergeSelectedFiles(documentFiles, e.target.files);
+                  setDocumentFiles(next);
+                  e.target.value = '';
+                }}
+              />
+              {documentFiles.length > 0 && (
+                <div className="row-wrap">
+                  {documentFiles.map((file, idx) => (
+                    <Button
+                      key={`${file.name}-${idx}`}
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        setDocumentFiles((prev) => prev.filter((_, itemIdx) => itemIdx !== idx))
+                      }
+                    >
+                      {file.name} ×
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div style={{ gridColumn: '1 / -1' }}>
-              <Button type="submit" fullWidth>
+              <Button type="submit" fullWidth loading={submitting}>
                 Submit Details
               </Button>
             </div>

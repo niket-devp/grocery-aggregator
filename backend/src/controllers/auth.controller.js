@@ -57,3 +57,12 @@ export const markNotificationRead = asyncHandler(async (req, res) => {
   );
   return sendSuccess(res, { data: { notification } });
 });
+
+export const deleteNotification = asyncHandler(async (req, res) => {
+  const notification = await authService.removeNotification(
+    req.supabaseAdmin,
+    req.params.id,
+    req.user.user_id
+  );
+  return sendSuccess(res, { message: 'Notification deleted.', data: { notification } });
+});

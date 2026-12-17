@@ -1,7 +1,10 @@
 import { unwrapSupabase } from '../utils/dbHelper.js';
 
 export async function listAllShops(supabase, statusFilter = '') {
-  let query = supabase.from('shops').select('*').order('created_at', { ascending: false });
+  let query = supabase
+    .from('shops')
+    .select('*, users!shops_user_id_fkey(user_id, username, fullname, email, phone, is_active)')
+    .order('created_at', { ascending: false });
   if (statusFilter) query = query.eq('status', statusFilter);
   return unwrapSupabase(await query);
 }
@@ -13,18 +16,33 @@ export async function findShopByUserId(supabase, userId) {
 
 export async function findShopById(supabase, shopId) {
   return unwrapSupabase(
-    await supabase.from('shops').select('*').eq('shop_id', shopId).single(),
+    await supabase
+      .from('shops')
+      .select('*, users!shops_user_id_fkey(user_id, username, fullname, email, phone, is_active)')
+      .eq('shop_id', shopId)
+      .single(),
     'Shop not found.'
   );
 }
 
 export async function insertShop(supabase, payload) {
-  return unwrapSupabase(await supabase.from('shops').insert(payload).select().single());
+  return unwrapSupabase(
+    await supabase
+      .from('shops')
+      .insert(payload)
+      .select('*, users!shops_user_id_fkey(user_id, username, fullname, email, phone, is_active)')
+      .single()
+  );
 }
 
 export async function updateShopById(supabase, shopId, updates) {
   return unwrapSupabase(
-    await supabase.from('shops').update(updates).eq('shop_id', shopId).select().single(),
+    await supabase
+      .from('shops')
+      .update(updates)
+      .eq('shop_id', shopId)
+      .select('*, users!shops_user_id_fkey(user_id, username, fullname, email, phone, is_active)')
+      .single(),
     'Shop not found.'
   );
 }
@@ -43,10 +61,13 @@ export async function upsertDocuments(supabase, docs) {
   );
 }
 
-export async function listDocuments(supabase, { type = '', status = '' } = {}) {
+export async function listDocuments(supabase, { type = '', status = '', ownerIds = [] } = {}) {
   let query = supabase.from('documents').select('*').order('uploaded_at', { ascending: false });
   if (type) query = query.eq('documentable_type', type);
   if (status) query = query.eq('verification_status', status);
+  if (Array.isArray(ownerIds) && ownerIds.length > 0) {
+    query = query.in('documentable_id', ownerIds);
+  }
   return unwrapSupabase(await query);
 }
 

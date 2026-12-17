@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getAccessToken } from '../../api/apiClient';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
@@ -36,6 +37,8 @@ const VEHICLE_OPTIONS = [
 function DeliveryPartnersPage() {
   const {
     partnerRequests,
+    adminPartnersLoading,
+    refreshAdminDeliveryPartners,
     approvePartnerRequest,
     removePartnerRequest,
     addPartnerDirect,
@@ -44,7 +47,7 @@ function DeliveryPartnersPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState(null);
 
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingPartner, setEditingPartner] = useState(null);
@@ -52,13 +55,21 @@ function DeliveryPartnersPage() {
   const [partnerEmail, setPartnerEmail] = useState('');
   const [partnerPhone, setPartnerPhone] = useState('');
   const [city, setCity] = useState('');
+  const [pincode, setPincode] = useState('');
   const [vehicleType, setVehicleType] = useState('EV Scooter');
   const [vehicleNumber, setVehicleNumber] = useState('');
+  const [licenseNumber, setLicenseNumber] = useState('');
   const [partnerStatus, setPartnerStatus] = useState('active');
   const [formError, setFormError] = useState('');
 
   const [detailTarget, setDetailTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+
+  useEffect(() => {
+    if (getAccessToken('admin')) {
+      refreshAdminDeliveryPartners();
+    }
+  }, [refreshAdminDeliveryPartners]);
 
   const filteredPartners = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -68,6 +79,7 @@ function DeliveryPartnersPage() {
         item.name.toLowerCase().includes(q) ||
         (item.email || '').toLowerCase().includes(q) ||
         (item.city || '').toLowerCase().includes(q) ||
+        (item.pincode || '').includes(q) ||
         (item.vehicleNumber || '').toLowerCase().includes(q);
       const matchesStatus = !statusFilter || item.status === statusFilter;
       return matchesQuery && matchesStatus;
@@ -80,8 +92,10 @@ function DeliveryPartnersPage() {
     setPartnerEmail('');
     setPartnerPhone('');
     setCity('');
+    setPincode('');
     setVehicleType('EV Scooter');
     setVehicleNumber('');
+    setLicenseNumber('');
     setPartnerStatus('active');
     setFormError('');
     setFormModalOpen(true);
@@ -93,49 +107,89 @@ function DeliveryPartnersPage() {
     setPartnerEmail(partner.email || '');
     setPartnerPhone(partner.phone || '');
     setCity(partner.city || '');
+    setPincode(partner.pincode || '');
     setVehicleType(partner.vehicleType || 'EV Scooter');
     setVehicleNumber(partner.vehicleNumber || '');
+    setLicenseNumber(partner.licenseNumber || '');
     setPartnerStatus(partner.status || 'active');
     setFormError('');
     setFormModalOpen(true);
   };
 
-  const handleSavePartner = (event) => {
+  const handleSavePartner = async (event) => {
     event.preventDefault();
     if (!partnerName.trim() || !city.trim()) {
       setFormError('Partner name and zone/location are required.');
       return;
     }
 
+    const isBackendMode = Boolean(getAccessToken('admin'));
+    if (isBackendMode && !editingPartner) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(partnerEmail.trim())) {
+        setFormError('Valid partner email is required.');
+        return;
+      }
+      if (!/^\d{10}$/.test(partnerPhone.replace(/\D/g, ''))) {
+        setFormError('Enter a valid 10-digit contact number.');
+        return;
+      }
+      if (!/^\d{6}$/.test(pincode.trim())) {
+        setFormError('Enter a valid 6-digit service pincode.');
+        return;
+      }
+    }
+
     if (editingPartner) {
-      updatePartnerRequest(editingPartner.id, {
+      const res = await updatePartnerRequest(editingPartner.id, {
         name: partnerName.trim(),
         email: partnerEmail.trim().toLowerCase(),
         phone: partnerPhone.trim(),
         city: city.trim(),
+        pincode: pincode.trim(),
         vehicleType,
         vehicleNumber: vehicleNumber.trim().toUpperCase(),
+        licenseNumber: licenseNumber.trim().toUpperCase(),
         status: partnerStatus,
       });
-      setFeedback(`Updated ${partnerName.trim()} (${partnerStatus}).`);
+      if (res?.ok === false) {
+        setFormError(res.error || 'Could not update delivery partner.');
+        return;
+      }
+      setFeedback({ variant: 'success', text: `Updated ${partnerName.trim()} (${partnerStatus}).` });
     } else {
-      addPartnerDirect({
+      const res = await addPartnerDirect({
         name: partnerName.trim(),
         email: partnerEmail.trim(),
         phone: partnerPhone.trim(),
         city: city.trim(),
+        pincode: pincode.trim(),
         vehicleType,
         vehicleNumber: vehicleNumber.trim(),
+        licenseNumber: licenseNumber.trim(),
       });
-      setFeedback(`Added ${partnerName.trim()}.`);
+      if (res?.ok === false) {
+        setFormError(res.error || 'Could not add delivery partner.');
+        return;
+      }
+      const credNote = res?.tempPassword
+        ? ` Account created with temp password: ${res.tempPassword}`
+        : '';
+      setFeedback({ variant: 'success', text: `Added ${partnerName.trim()}.${credNote}` });
     }
 
     setFormModalOpen(false);
   };
 
-  const handleStateChange = (partner, nextState) => {
-    updatePartnerRequest(partner.id, { status: nextState });
-    setFeedback(`Updated ${partner.name} partner state to ${nextState}.`);
+  const handleStateChange = async (partner, nextState) => {
+    const res = await updatePartnerRequest(partner.id, { status: nextState });
+    if (res?.ok === false) {
+      setFeedback({ variant: 'danger', text: res.error || 'Failed to update partner state.' });
+      return;
+    }
+    setFeedback({
+      variant: 'success',
+      text: `Updated ${partner.name} partner state to ${nextState}.`,
+    });
   };
 
   const columns = [
@@ -176,9 +230,13 @@ function DeliveryPartnersPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                approvePartnerRequest(row.id);
-                setFeedback(`Approved ${row.name} (active).`);
+              onClick={async () => {
+                const res = await approvePartnerRequest(row.id);
+                if (res?.ok === false) {
+                  setFeedback({ variant: 'danger', text: res.error || 'Could not approve delivery partner.' });
+                  return;
+                }
+                setFeedback({ variant: 'success', text: `Approved ${row.name} (active).` });
               }}
             >
               Approve
@@ -207,7 +265,17 @@ function DeliveryPartnersPage() {
       />
 
       {feedback && (
-        <Notification variant="success" message={feedback} onDismiss={() => setFeedback('')} />
+        <Notification
+          variant={feedback.variant}
+          message={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
+      )}
+
+      {adminPartnersLoading && (
+        <p className="text-muted" role="status">
+          Loading delivery partners...
+        </p>
       )}
 
       <Card>
@@ -275,22 +343,41 @@ function DeliveryPartnersPage() {
             value={vehicleType}
             onChange={(e) => setVehicleType(e.target.value)}
           />
-          <Input
-            id="admin-dp-vehicle-no"
-            label="Vehicle Number"
-            placeholder="MH-12-AB-1042"
-            value={vehicleNumber}
-            onChange={(e) => setVehicleNumber(e.target.value)}
-          />
-          <Input
-            id="admin-dp-city"
-            label="Location / Zone"
-            placeholder="Pune (411001)"
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
-            error={formError}
-            required
-          />
+          <div className="grid grid-2">
+            <Input
+              id="admin-dp-vehicle-no"
+              label="Vehicle Number"
+              placeholder="MH-12-AB-1042"
+              value={vehicleNumber}
+              onChange={(e) => setVehicleNumber(e.target.value)}
+            />
+            <Input
+              id="admin-dp-license-no"
+              label="License Number"
+              placeholder="MH12-20230011223"
+              value={licenseNumber}
+              onChange={(e) => setLicenseNumber(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-2">
+            <Input
+              id="admin-dp-city"
+              label="Location / Zone"
+              placeholder="Pune (411001)"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              error={formError}
+              required
+            />
+            <Input
+              id="admin-dp-pincode"
+              label="Pincode"
+              maxLength={6}
+              placeholder="411001"
+              value={pincode}
+              onChange={(e) => setPincode(e.target.value)}
+            />
+          </div>
           {editingPartner && (
             <Dropdown
               id="admin-dp-state"
@@ -363,9 +450,15 @@ function DeliveryPartnersPage() {
         }
         confirmLabel="Remove"
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => {
-          removePartnerRequest(deleteTarget.id);
+        onConfirm={async () => {
+          const target = deleteTarget;
           setDeleteTarget(null);
+          const res = await removePartnerRequest(target.id);
+          if (res?.ok === false) {
+            setFeedback({ variant: 'danger', text: res.error || 'Could not remove delivery partner.' });
+          } else {
+            setFeedback({ variant: 'success', text: `Removed ${target.name}.` });
+          }
         }}
       />
     </div>

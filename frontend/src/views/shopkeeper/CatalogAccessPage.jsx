@@ -12,7 +12,8 @@ import Notification from '../../components/common/Notification';
 import { useShopkeeper } from '../../context/ShopkeeperContext';
 
 function CatalogAccessPage() {
-  const { commonCatalog, myProducts, acceptCatalogProduct } = useShopkeeper();
+  const { commonCatalog, myProducts, acceptCatalogProduct, requestCatalogPermission } =
+    useShopkeeper();
   const [search, setSearch] = useState('');
   const [feedback, setFeedback] = useState(null);
 
@@ -31,12 +32,24 @@ function CatalogAccessPage() {
     );
   }, [commonCatalog, search]);
 
-  const handleAccept = (item) => {
-    const res = acceptCatalogProduct(item);
+  const handleAccept = async (item) => {
+    const res = await acceptCatalogProduct(item);
     if (res.ok) {
       setFeedback({ variant: 'success', text: `Added ${item.name} to My Products.` });
     } else {
       setFeedback({ variant: 'warning', text: res.error });
+    }
+  };
+
+  const handleRequestPermission = async (item) => {
+    const res = await requestCatalogPermission(item.id);
+    if (res.ok) {
+      setFeedback({
+        variant: 'info',
+        text: `Requested selling permission for ${item.name} from Admin.`,
+      });
+    } else {
+      setFeedback({ variant: 'danger', text: res.error });
     }
   };
 
@@ -67,9 +80,21 @@ function CatalogAccessPage() {
             </Button>
           </Link>
         ) : (
-          <Button size="sm" variant="outline" onClick={() => handleAccept(row)}>
-            Accept to Store
-          </Button>
+          <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
+            <Button size="sm" variant="outline" onClick={() => handleAccept(row)}>
+              Accept to Store
+            </Button>
+            {row.permissionStatus !== 'approved' && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={row.permissionStatus === 'pending'}
+                onClick={() => handleRequestPermission(row)}
+              >
+                {row.permissionStatus === 'pending' ? 'Requested' : 'Request Permission'}
+              </Button>
+            )}
+          </div>
         ),
     },
   ];

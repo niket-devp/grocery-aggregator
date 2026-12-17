@@ -70,6 +70,26 @@ function ProfilePanel({
   }, [photoUrl]);
 
   useEffect(() => {
+    if (isEditing) return;
+    setName(profile.name || '');
+    setUsername(profile.username || '');
+    setEmail(profile.email || '');
+    setContact(normalizeTenDigitContact(profile.phone));
+    setAddress(profile.address || '');
+    setPhotoUrl(profile.photoUrl || '');
+    setNotificationsEnabled(profile.notificationsEnabled ?? true);
+  }, [
+    isEditing,
+    profile.name,
+    profile.username,
+    profile.email,
+    profile.phone,
+    profile.address,
+    profile.photoUrl,
+    profile.notificationsEnabled,
+  ]);
+
+  useEffect(() => {
     if (!isEditing) {
       setName(profile.name || '');
       setUsername(profile.username || '');

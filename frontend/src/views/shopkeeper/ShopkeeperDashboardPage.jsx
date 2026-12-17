@@ -12,9 +12,13 @@ import { useShopkeeper } from '../../context/ShopkeeperContext';
 import { useShopkeeperAccess } from '../../context/ShopAccessContext';
 
 function ShopkeeperDashboardPage() {
-  const { myProducts, orders, salesHistory, shopProfile } = useShopkeeper();
+  const { myProducts, orders, salesHistory, shopProfile, shopNotifications = [], shopLoading, shopError } =
+    useShopkeeper();
   const shopAccess = useShopkeeperAccess();
-  const adminAlerts = shopAccess?.shopStockAlerts || [];
+  const adminAlerts = [
+    ...(shopAccess?.shopStockAlerts || []),
+    ...shopNotifications.filter((n) => !n.read),
+  ];
 
   const incomingCount = orders.filter((o) => o.status === 'placed').length;
   const toPackCount = orders.filter((o) => o.status === 'accepted').length;
@@ -47,6 +51,13 @@ function ShopkeeperDashboardPage() {
           </div>
         }
       />
+
+      {shopError && <Notification variant="danger" message={shopError} />}
+      {shopLoading && (
+        <p className="text-muted" role="status">
+          Syncing shop data...
+        </p>
+      )}
 
       <div className="grid grid-4">
         <StatCard

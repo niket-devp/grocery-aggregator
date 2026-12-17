@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getAccessToken } from '../../api/apiClient';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
@@ -13,17 +14,46 @@ import Notification from '../../components/common/Notification';
 import { calculateMarginSplit, useAdmin } from '../../context/AdminContext';
 
 function SalesReportsPage() {
-  const { salesEntries, margins } = useAdmin();
+  const { salesEntries, margins, revenueReport = [], fetchRevenueReport } = useAdmin();
 
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [shopFilter, setShopFilter] = useState('');
   const isInvalidRange = Boolean(fromDate && toDate && fromDate > toDate);
+  const isBackendMode = typeof window !== 'undefined' && Boolean(getAccessToken('admin'));
 
   const shopOptions = useMemo(() => {
-    const names = Array.from(new Set(salesEntries.map((entry) => entry.shopName)));
-    return names.map((name) => ({ label: name, value: name }));
-  }, [salesEntries]);
+    const names = new Map();
+    salesEntries.forEach((entry) => {
+      if (entry.shopName) {
+        names.set(entry.shopName, {
+          label: entry.shopName,
+          value: entry.shopName,
+          shopId: entry.shopId || '',
+        });
+      }
+    });
+    revenueReport.forEach((row) => {
+      if (row.shopName && !names.has(row.shopName)) {
+        names.set(row.shopName, {
+          label: row.shopName,
+          value: row.shopName,
+          shopId: row.shopId || '',
+        });
+      }
+    });
+    return Array.from(names.values());
+  }, [salesEntries, revenueReport]);
+
+  useEffect(() => {
+    if (!isBackendMode || isInvalidRange) return;
+    const matchedShop = shopOptions.find((opt) => opt.value === shopFilter);
+    fetchRevenueReport({
+      from: fromDate,
+      to: toDate,
+      shopId: matchedShop?.shopId || '',
+    });
+  }, [isBackendMode, isInvalidRange, fromDate, toDate, shopFilter, fetchRevenueReport]);
 
   const filteredEntries = useMemo(() => {
     return salesEntries.filter((entry) => {
@@ -35,6 +65,20 @@ function SalesReportsPage() {
   }, [salesEntries, fromDate, toDate, shopFilter]);
 
   const aggregatedByShop = useMemo(() => {
+    if (isBackendMode && revenueReport.length > 0) {
+      return revenueReport
+        .filter((row) => !shopFilter || row.shopName === shopFilter)
+        .map((row) => ({
+          id: row.shopId || row.shopName,
+          shopName: row.shopName,
+          ordersCount: Number(row.totalOrders || 0),
+          grossSales: Number(row.grossSales || 0),
+          platformMargin: Number(row.platformCommission || 0),
+          deliveryMargin: Number(row.deliveryEarnings || 0),
+          shopkeeperNet: Number(row.shopkeeperEarnings || 0),
+        }));
+    }
+
     const byShop = new Map();
     filteredEntries.forEach((entry) => {
       const prev = byShop.get(entry.shopName) || {
@@ -59,7 +103,7 @@ function SalesReportsPage() {
         shopkeeperNet: split.shopkeeperAmount,
       };
     });
-  }, [filteredEntries, margins]);
+  }, [isBackendMode, revenueReport, shopFilter, filteredEntries, margins]);
 
   const totals = useMemo(() => {
     return aggregatedByShop.reduce(

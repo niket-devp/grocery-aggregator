@@ -9,12 +9,12 @@ function AdminAuthGuard({ children }) {
   const admin = useAdmin();
 
   useEffect(() => {
-    if (!admin?.isAdminAuthenticated) {
+    if (admin?.adminHydrated && !admin?.isAdminAuthenticated) {
       router.replace('/admin/login');
     }
-  }, [admin?.isAdminAuthenticated, router]);
+  }, [admin?.adminHydrated, admin?.isAdminAuthenticated, router]);
 
-  if (!admin?.isAdminAuthenticated) {
+  if (!admin?.adminHydrated || !admin?.isAdminAuthenticated) {
     return null;
   }
 

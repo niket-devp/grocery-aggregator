@@ -13,7 +13,8 @@ const router = Router();
 
 router.use(requireAuth);
 
-// Any signed-in user may submit shop onboarding for Admin approval
+// Any signed-in user may submit or check shop onboarding for Admin approval
+router.get('/my-application', shopkeeperController.getMyApplication);
 router.post(
   '/register',
   validateRequest(validateShopRegistration),
@@ -27,6 +28,7 @@ router.patch('/profile', shopkeeperController.updateProfile);
 
 router.get('/catalog', shopkeeperController.getCommonCatalog);
 router.post('/permissions/request', shopkeeperController.requestPermission);
+router.get('/product-requests', shopkeeperController.listProductRequests);
 router.post(
   '/product-requests',
   validateRequest(validateProductRequestPayload),

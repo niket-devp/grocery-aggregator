@@ -47,7 +47,7 @@ export async function updateOrderById(supabase, orderId, updates) {
 export async function listAllOrdersAdmin(supabase, { status = '', shopId = '' } = {}) {
   let query = supabase
     .from('orders')
-    .select('*, users!orders_customer_id_fkey(fullname, phone), shops(shop_name, pincode), shop_orders(*), order_items(*), payments(*)')
+    .select('*, users!orders_customer_id_fkey(fullname, phone), shops(shop_name, pincode), shop_orders(*), order_items(*), payments(*), delivery_assignments(id, assignment_status, delivery_partners(id, name, phone))')
     .order('created_at', { ascending: false });
   if (status) query = query.eq('status', status);
   if (shopId) query = query.eq('shop_id', shopId);

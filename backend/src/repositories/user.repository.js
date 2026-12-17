@@ -17,6 +17,17 @@ export async function findUserByIdentifier(supabase, identifier) {
   return data || null;
 }
 
+export async function findUserByUsername(supabase, username) {
+  const clean = String(username || '').trim().toLowerCase();
+  if (!clean) return null;
+  const { data } = await supabase
+    .from('users')
+    .select('user_id, email, username, role, is_active')
+    .eq('username', clean)
+    .maybeSingle();
+  return data || null;
+}
+
 export async function updateUserById(supabase, userId, updates) {
   return unwrapSupabase(
     await supabase.from('users').update(updates).eq('user_id', userId).select().single(),

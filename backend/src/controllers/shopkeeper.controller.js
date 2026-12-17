@@ -7,6 +7,11 @@ export const registerShop = asyncHandler(async (req, res) => {
   return sendSuccess(res, { statusCode: 201, message: 'Shop registration submitted.', data: { shop } });
 });
 
+export const getMyApplication = asyncHandler(async (req, res) => {
+  const shop = await shopkeeperService.getMyApplication(req.supabaseAdmin, req.user.user_id);
+  return sendSuccess(res, { data: { shop } });
+});
+
 export const getProfile = asyncHandler(async (req, res) => {
   const shop = await shopkeeperService.getShopProfile(req.supabaseAdmin, req.user.user_id);
   return sendSuccess(res, { data: { shop } });
@@ -42,6 +47,14 @@ export const requestProduct = asyncHandler(async (req, res) => {
     req.body
   );
   return sendSuccess(res, { statusCode: 201, message: 'New product request submitted.', data: { productRequest } });
+});
+
+export const listProductRequests = asyncHandler(async (req, res) => {
+  const productRequests = await shopkeeperService.listMyProductRequests(
+    req.supabaseAdmin,
+    req.user.user_id
+  );
+  return sendSuccess(res, { data: { productRequests } });
 });
 
 export const listProducts = asyncHandler(async (req, res) => {

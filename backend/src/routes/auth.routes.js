@@ -32,5 +32,6 @@ router.post(
 
 router.get('/notifications', requireAuth, authController.listNotifications);
 router.patch('/notifications/:id/read', requireAuth, authController.markNotificationRead);
+router.delete('/notifications/:id', requireAuth, authController.deleteNotification);
 
 export default router;

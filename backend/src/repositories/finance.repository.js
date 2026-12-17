@@ -107,6 +107,19 @@ export async function markNotificationRead(supabase, id, userId) {
   );
 }
 
+export async function deleteNotification(supabase, id, userId) {
+  return unwrapSupabase(
+    await supabase
+      .from('notifications')
+      .delete()
+      .eq('id', id)
+      .eq('recipient_user_id', userId)
+      .select('id')
+      .single(),
+    'Notification not found.'
+  );
+}
+
 export async function upsertStockNotifyRequest(supabase, payload) {
   return unwrapSupabase(
     await supabase

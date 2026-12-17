@@ -13,12 +13,12 @@ function DeliveryAuthGuard({ children }) {
   const delivery = useDelivery();
 
   useEffect(() => {
-    if (!delivery?.isDeliveryAuthenticated) {
+    if (delivery?.deliveryHydrated && !delivery?.isDeliveryAuthenticated) {
       router.replace('/delivery/login');
     }
-  }, [delivery?.isDeliveryAuthenticated, router]);
+  }, [delivery?.deliveryHydrated, delivery?.isDeliveryAuthenticated, router]);
 
-  if (!delivery?.isDeliveryAuthenticated) {
+  if (!delivery?.deliveryHydrated || !delivery?.isDeliveryAuthenticated) {
     return null;
   }
 
