@@ -45,3 +45,13 @@ export function validateProfileUpdate(body) {
   }
   return null;
 }
+
+export function validateChangePassword(body) {
+  if (!String(body.currentPassword || '')) {
+    return 'Current password is required.';
+  }
+  if (!body.newPassword || String(body.newPassword).length < 6) {
+    return 'New password must be at least 6 characters.';
+  }
+  return null;
+}

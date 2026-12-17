@@ -31,11 +31,11 @@ export const updateProfile = asyncHandler(async (req, res) => {
 });
 
 export const changePassword = asyncHandler(async (req, res) => {
-  const data = await authService.changePassword(
-    req.supabaseAdmin,
-    req.user.user_id,
-    req.body.newPassword
-  );
+  const data = await authService.changePassword(req.supabaseAdmin, req.user.user_id, {
+    email: req.user.email,
+    currentPassword: req.body.currentPassword,
+    newPassword: req.body.newPassword,
+  });
   return sendSuccess(res, { message: 'Password updated.', data });
 });
 

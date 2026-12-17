@@ -172,10 +172,11 @@ Run **`POST {{baseUrl}}/auth/login`** (`No Auth`) for each user and copy `data.a
 - **Body:**
 ```json
 {
+  "currentPassword": "Password@123",
   "newPassword": "Password@456"
 }
 ```
-> **Note:** Changing password invalidates the old token in Supabase Auth. Run **`POST {{baseUrl}}/auth/login`** again with `"password": "Password@456"` and update `{{customerToken}}`.
+> **Note:** Returns `401` (`Current password is incorrect.`) if `currentPassword` does not match. On success, response returns a fresh `data.accessToken` — update `{{customerToken}}` with it or log in again with `"password": "Password@456"`.
 
 ### 2.7 Forgot Password (`POST /api/auth/forgot-password`)
 - **Method & URL:** `POST {{baseUrl}}/auth/forgot-password`

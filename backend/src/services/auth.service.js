@@ -89,15 +89,47 @@ export async function updateProfile(supabaseAdmin, userId, payload) {
   return userRepo.updateUserById(supabaseAdmin, userId, updates);
 }
 
-export async function changePassword(supabaseAdmin, userId, newPassword) {
+export async function changePassword(
+  supabaseAdmin,
+  userId,
+  { email, currentPassword, newPassword }
+) {
+  if (!currentPassword) {
+    throw new AppError('Current password is required.', 400, 'VALIDATION_ERROR');
+  }
   if (!newPassword || String(newPassword).length < 6) {
     throw new AppError('New password must be at least 6 characters.', 400, 'VALIDATION_ERROR');
   }
+
+  const publicClient = createSupabaseUserClient();
+  const { data: verified, error: verifyError } = await publicClient.auth.signInWithPassword({
+    email: String(email || '').trim().toLowerCase(),
+    password: String(currentPassword),
+  });
+  if (verifyError || !verified?.user || verified.user.id !== userId) {
+    throw new AppError('Current password is incorrect.', 401, 'INVALID_CURRENT_PASSWORD');
+  }
+
   const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { password: newPassword });
   if (error) {
     throw new AppError(error.message, 400, 'PASSWORD_UPDATE_FAILED');
   }
-  return { updated: true };
+
+  const { data: refreshed } = await publicClient.auth.signInWithPassword({
+    email: String(email || '').trim().toLowerCase(),
+    password: String(newPassword),
+  });
+
+  return {
+    updated: true,
+    ...(refreshed?.session
+      ? {
+          accessToken: refreshed.session.access_token,
+          refreshToken: refreshed.session.refresh_token,
+          expiresAt: refreshed.session.expires_at,
+        }
+      : {}),
+  };
 }
 
 export async function getNotifications(supabaseAdmin, userId, unreadOnly = false) {

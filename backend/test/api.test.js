@@ -4,6 +4,7 @@ import http from 'node:http';
 import { PassThrough } from 'node:stream';
 import { createApp } from '../src/app.js';
 import { calculateTotalsFromLines } from '../src/services/customer.service.js';
+import { validateChangePassword } from '../src/validators/auth.validator.js';
 import {
   validateUploadDeletePayload,
   validateUploadPayload,
@@ -165,4 +166,13 @@ test('Cart totals calculation and upload payload validator enforce business rule
     null
   );
   assert.match(validateUploadDeletePayload({}), /path is required/);
+
+  assert.match(
+    validateChangePassword({ newPassword: 'newpassword123' }),
+    /Current password is required/
+  );
+  assert.equal(
+    validateChangePassword({ currentPassword: 'oldpass123', newPassword: 'newpassword123' }),
+    null
+  );
 });

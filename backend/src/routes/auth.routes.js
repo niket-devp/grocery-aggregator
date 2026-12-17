@@ -3,6 +3,7 @@ import * as authController from '../controllers/auth.controller.js';
 import { requireAuth, requireSupabase } from '../middleware/auth.middleware.js';
 import { validateRequest } from '../middleware/validate.middleware.js';
 import {
+  validateChangePassword,
   validateLogin,
   validateProfileUpdate,
   validateSignup,
@@ -22,7 +23,12 @@ router.patch(
   validateRequest(validateProfileUpdate),
   authController.updateProfile
 );
-router.post('/change-password', requireAuth, authController.changePassword);
+router.post(
+  '/change-password',
+  requireAuth,
+  validateRequest(validateChangePassword),
+  authController.changePassword
+);
 
 router.get('/notifications', requireAuth, authController.listNotifications);
 router.patch('/notifications/:id/read', requireAuth, authController.markNotificationRead);
