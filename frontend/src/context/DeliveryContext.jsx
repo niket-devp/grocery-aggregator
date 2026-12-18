@@ -8,8 +8,30 @@ import {
   updateAdminDeliveryPartnerApi,
   updateAdminDeliveryPartnerStatusApi,
 } from '../api/adminApi';
-import { clearAccessToken, getAccessToken } from '../api/apiClient';
-import { loginApi, logoutApi } from '../api/authApi';
+import {
+  clearAccessToken,
+  getAccessToken,
+} from '../api/apiClient';
+import {
+  changePasswordApi,
+  deleteNotificationApi,
+  listNotificationsApi,
+  loginApi,
+  logoutApi,
+  markNotificationReadApi,
+  updateProfileApi,
+} from '../api/authApi';
+import {
+  confirmDeliveryDropApi,
+  confirmDeliveryPickupApi,
+  getDeliveryEarningsApi,
+  getDeliveryProfileApi,
+  listDeliveryAssignmentsApi,
+  registerDeliveryPartnerApi,
+  respondDeliveryAssignmentApi,
+  updateDeliveryProfileApi,
+} from '../api/deliveryApi';
+import { uploadFileApi } from '../api/uploadApi';
 
 const EMPTY_PARTNER_PROFILE = {
   id: '',
@@ -51,6 +73,7 @@ function getDefaultDeliveryState() {
     submittedRequestId: null,
     loggedInPartnerEmail: '',
     partnerNotifications: [],
+    pendingRequests: [],
     assignedOrders: [],
     completedOrders: [],
   };
@@ -71,6 +94,7 @@ function loadDeliveryState() {
       partnerNotifications: Array.isArray(parsed.partnerNotifications)
         ? parsed.partnerNotifications
         : [],
+      pendingRequests: Array.isArray(parsed.pendingRequests) ? parsed.pendingRequests : [],
       assignedOrders: Array.isArray(parsed.assignedOrders) ? parsed.assignedOrders : [],
       completedOrders: Array.isArray(parsed.completedOrders) ? parsed.completedOrders : [],
     };
@@ -82,20 +106,115 @@ function loadDeliveryState() {
 export function DeliveryProvider({ children }) {
   const [state, setState] = useState(getDefaultDeliveryState);
   const [deliveryHydrated, setDeliveryHydrated] = useState(false);
+  const [backendNotifications, setBackendNotifications] = useState([]);
+  const [deliveryLoading, setDeliveryLoading] = useState(false);
+
+  const persistState = useCallback((nextOrUpdater) => {
+    setState((prev) => {
+      const nextState =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+      try {
+        window.sessionStorage?.setItem(DELIVERY_STATE_KEY, JSON.stringify(nextState));
+      } catch {
+        // Ignore storage errors
+      }
+      return nextState;
+    });
+  }, []);
+
+  const syncDeliveryBackendData = useCallback(async () => {
+    if (!getAccessToken('delivery_partner')) return;
+    setDeliveryLoading(true);
+    try {
+      const [profileRes, assignmentsRes, notificationsRes] = await Promise.allSettled([
+        getDeliveryProfileApi(),
+        listDeliveryAssignmentsApi(),
+        listNotificationsApi('delivery_partner'),
+      ]);
+
+      const fetchedProfile = profileRes.status === 'fulfilled' ? profileRes.value : null;
+      const fetchedAssignments =
+        assignmentsRes.status === 'fulfilled' && Array.isArray(assignmentsRes.value)
+          ? assignmentsRes.value
+          : null;
+      const fetchedNotifs =
+        notificationsRes.status === 'fulfilled' && Array.isArray(notificationsRes.value)
+          ? notificationsRes.value
+          : null;
+
+      if (fetchedNotifs) {
+        setBackendNotifications(fetchedNotifs);
+      }
+
+      if (fetchedProfile || fetchedAssignments) {
+        persistState((prev) => {
+          const nextProfile = fetchedProfile
+            ? { ...prev.partnerProfile, ...fetchedProfile }
+            : prev.partnerProfile;
+
+          const pendingRequests = fetchedAssignments
+            ? fetchedAssignments.filter((a) => a.assignmentStatus === 'pending_acceptance')
+            : prev.pendingRequests;
+          const assignedOrders = fetchedAssignments
+            ? fetchedAssignments.filter((a) =>
+                ['assigned', 'picked_up', 'out_for_delivery'].includes(a.assignmentStatus)
+              )
+            : prev.assignedOrders;
+          const completedOrders = fetchedAssignments
+            ? fetchedAssignments.filter((a) => a.assignmentStatus === 'completed')
+            : prev.completedOrders;
+
+          let nextRequests = prev.partnerRequests;
+          if (fetchedProfile) {
+            const exists = prev.partnerRequests.some(
+              (r) =>
+                r.id === fetchedProfile.id ||
+                (r.email &&
+                  fetchedProfile.email &&
+                  r.email.toLowerCase() === fetchedProfile.email.toLowerCase()) ||
+                (r.username &&
+                  fetchedProfile.username &&
+                  r.username.toLowerCase() === fetchedProfile.username.toLowerCase())
+            );
+            nextRequests = exists
+              ? prev.partnerRequests.map((r) =>
+                  r.id === fetchedProfile.id ||
+                  (r.username && r.username === fetchedProfile.username)
+                    ? { ...r, ...fetchedProfile, status: fetchedProfile.status || 'active' }
+                    : r
+                )
+              : [{ ...fetchedProfile, status: fetchedProfile.status || 'active' }, ...prev.partnerRequests];
+          }
+
+          return {
+            ...prev,
+            partnerProfile: nextProfile,
+            partnerRequests: nextRequests,
+            pendingRequests,
+            assignedOrders,
+            completedOrders,
+          };
+        });
+      }
+    } finally {
+      setDeliveryLoading(false);
+    }
+  }, [persistState]);
 
   useEffect(() => {
     setState(loadDeliveryState());
     setDeliveryHydrated(true);
-  }, []);
-
-  const persistState = (nextState) => {
-    setState(nextState);
-    try {
-      window.sessionStorage?.setItem(DELIVERY_STATE_KEY, JSON.stringify(nextState));
-    } catch {
-      // Ignore storage errors
+    if (getAccessToken('delivery_partner')) {
+      syncDeliveryBackendData();
     }
-  };
+    const handleFocus = () => {
+      if (getAccessToken('delivery_partner')) {
+        syncDeliveryBackendData();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [syncDeliveryBackendData]);
 
   const [adminPartnersLoading, setAdminPartnersLoading] = useState(false);
 
@@ -167,7 +286,7 @@ export function DeliveryProvider({ children }) {
     return { nextRequests, nextNotifications };
   };
 
-  const submitDeliveryRequest = ({
+  const submitDeliveryRequest = async ({
     name,
     phone,
     email,
@@ -180,11 +299,89 @@ export function DeliveryProvider({ children }) {
     licenseNumber,
     photoName = '',
     documentName = '',
+    photoFile = null,
+    documentFile = null,
   }) => {
-    const id = `dreq-${Date.now()}`;
     const normalizedEmail = email.trim().toLowerCase();
-    const cleanCity = `${city.trim()}${pincode ? ` (${pincode.trim()})` : ''}`;
     const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
+
+    if (getAccessToken('customer')) {
+      try {
+        const documents = [];
+        if (photoFile) {
+          const uploadedPhoto = await uploadFileApi(photoFile, {
+            folder: 'profiles',
+            role: 'customer',
+          });
+          if (uploadedPhoto?.publicUrl || uploadedPhoto?.path) {
+            documents.push({
+              documentType: 'partner_photo',
+              fileName: photoFile.name || photoName || 'partner-photo.png',
+              fileUrl: uploadedPhoto.publicUrl || uploadedPhoto.path,
+            });
+          }
+        }
+        if (documentFile) {
+          const uploadedDoc = await uploadFileApi(documentFile, {
+            folder: 'documents',
+            role: 'customer',
+          });
+          if (uploadedDoc?.publicUrl || uploadedDoc?.path) {
+            documents.push({
+              documentType: 'driving_license',
+              documentNumber: licenseNumber.trim().toUpperCase(),
+              fileName: documentFile.name || documentName || 'license.pdf',
+              fileUrl: uploadedDoc.publicUrl || uploadedDoc.path,
+            });
+          }
+        }
+
+        const created = await registerDeliveryPartnerApi({
+          name: name.trim(),
+          phone: cleanPhone,
+          email: normalizedEmail,
+          address: (address || '').trim(),
+          city: city.trim(),
+          pincode: (pincode || '').trim(),
+          vehicleType,
+          vehicleNumber: vehicleNumber.trim().toUpperCase(),
+          licenseNumber: licenseNumber.trim().toUpperCase(),
+          documents,
+        });
+
+        const entry = {
+          ...(created || {}),
+          id: created?.id || `dreq-${Date.now()}`,
+          name: created?.name || name.trim(),
+          phone: created?.phone || cleanPhone,
+          email: created?.email || normalizedEmail,
+          submittedByEmail: (submittedByEmail || normalizedEmail).trim().toLowerCase(),
+          address: (address || '').trim(),
+          city: created?.city || city.trim(),
+          pincode: created?.pincode || (pincode || '').trim(),
+          vehicleType: created?.vehicleType || vehicleType,
+          vehicleNumber: created?.vehicleNumber || vehicleNumber.trim().toUpperCase(),
+          licenseNumber: created?.licenseNumber || licenseNumber.trim().toUpperCase(),
+          photoName,
+          documentName,
+          status: created?.status || 'pending',
+        };
+
+        persistState((prev) => ({
+          ...prev,
+          partnerRequests: [entry, ...prev.partnerRequests],
+          submittedRequestId: entry.id,
+        }));
+        return { ok: true, request: entry };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not submit delivery partner registration.' };
+        }
+      }
+    }
+
+    const id = `dreq-${Date.now()}`;
+    const cleanCity = `${city.trim()}${pincode ? ` (${pincode.trim()})` : ''}`;
 
     const newEntry = {
       id,
@@ -203,11 +400,11 @@ export function DeliveryProvider({ children }) {
       status: 'pending',
     };
 
-    persistState({
-      ...state,
-      partnerRequests: [newEntry, ...state.partnerRequests],
+    persistState((prev) => ({
+      ...prev,
+      partnerRequests: [newEntry, ...prev.partnerRequests],
       submittedRequestId: id,
-    });
+    }));
     return newEntry;
   };
 
@@ -426,46 +623,60 @@ export function DeliveryProvider({ children }) {
   const loginDeliveryPartnerWithBackend = async ({ identifier, email, password = '' }) => {
     const rawId = (identifier || email || '').trim();
     try {
-      const data = await loginApi({ identifier: rawId, password, role: 'delivery_partner' });
+      const data = await loginApi({
+        identifier: rawId,
+        password,
+        role: 'delivery_partner',
+        portal: 'delivery_partner',
+      });
       const user = data?.user;
       if (user?.role === 'delivery_partner') {
         const cleanEmail = (user.email || rawId).toLowerCase();
-        const exists = state.partnerRequests.some(
-          (item) => item.email?.toLowerCase() === cleanEmail || item.username?.toLowerCase() === user.username?.toLowerCase()
-        );
-        const nextRequests = exists
-          ? state.partnerRequests.map((item) =>
-              item.email?.toLowerCase() === cleanEmail ? { ...item, status: 'active' } : item
-            )
-          : [
-              {
-                id: user.user_id,
-                name: user.fullname,
-                email: cleanEmail,
-                username: user.username,
-                phone: user.phone,
-                status: 'active',
-              },
-              ...state.partnerRequests,
-            ];
-        persistState({
-          ...state,
-          partnerRequests: nextRequests,
-          loggedInPartnerEmail: cleanEmail,
-          partnerProfile: {
-            ...state.partnerProfile,
-            name: user.fullname || state.partnerProfile.name,
-            username: user.username || state.partnerProfile.username,
-            email: cleanEmail,
-            phone: user.phone || state.partnerProfile.phone,
-            address: user.address || state.partnerProfile.address,
-            photoUrl: user.photo || state.partnerProfile.photoUrl,
-          },
+        persistState((prev) => {
+          const exists = prev.partnerRequests.some(
+            (item) =>
+              item.email?.toLowerCase() === cleanEmail ||
+              (user.username && item.username?.toLowerCase() === user.username.toLowerCase())
+          );
+          const nextRequests = exists
+            ? prev.partnerRequests.map((item) =>
+                item.email?.toLowerCase() === cleanEmail ? { ...item, status: 'active' } : item
+              )
+            : [
+                {
+                  id: user.user_id,
+                  name: user.fullname,
+                  email: cleanEmail,
+                  username: user.username,
+                  phone: user.phone,
+                  status: 'active',
+                },
+                ...prev.partnerRequests,
+              ];
+          return {
+            ...prev,
+            partnerRequests: nextRequests,
+            loggedInPartnerEmail: cleanEmail,
+            partnerProfile: {
+              ...prev.partnerProfile,
+              name: user.fullname || prev.partnerProfile.name,
+              username: user.username || prev.partnerProfile.username,
+              email: cleanEmail,
+              phone: user.phone || prev.partnerProfile.phone,
+              address: user.address || prev.partnerProfile.address,
+              photoUrl: user.photo || prev.partnerProfile.photoUrl,
+              notificationsEnabled: user.notification_status ?? prev.partnerProfile.notificationsEnabled,
+            },
+          };
         });
+        await syncDeliveryBackendData();
         return { ok: true, mode: 'backend', partner: { email: cleanEmail, status: 'active' } };
       }
       clearAccessToken('delivery_partner');
-      persistState({ ...state, loggedInPartnerEmail: (user?.email || rawId).toLowerCase() });
+      persistState((prev) => ({
+        ...prev,
+        loggedInPartnerEmail: (user?.email || rawId).toLowerCase(),
+      }));
       return { ok: false, mode: 'backend', reason: 'pending', partner: null };
     } catch (err) {
       if (err?.isNetworkUnavailable) {
@@ -476,24 +687,34 @@ export function DeliveryProvider({ children }) {
   };
 
   const logoutDeliveryPartner = () => {
-    if (getAccessToken('delivery_partner')) {
+    const hadToken = Boolean(getAccessToken('delivery_partner'));
+    if (hadToken) {
       logoutApi('delivery_partner');
     }
-    persistState({
-      ...state,
+    setBackendNotifications([]);
+    persistState((prev) => ({
+      ...prev,
       loggedInPartnerEmail: '',
-    });
+      ...(hadToken
+        ? {
+            partnerProfile: EMPTY_PARTNER_PROFILE,
+            pendingRequests: [],
+            assignedOrders: [],
+            completedOrders: [],
+          }
+        : {}),
+    }));
   };
 
-  const updatePartnerProfile = (updates) => {
+  const updatePartnerProfile = async (updates) => {
     const currentEmail = (state.loggedInPartnerEmail || state.partnerProfile.email || '').toLowerCase();
-    persistState({
-      ...state,
+    persistState((prev) => ({
+      ...prev,
       partnerProfile: {
-        ...state.partnerProfile,
+        ...prev.partnerProfile,
         ...updates,
       },
-      partnerRequests: state.partnerRequests.map((item) =>
+      partnerRequests: prev.partnerRequests.map((item) =>
         item.email?.toLowerCase() === currentEmail ||
         item.username?.toLowerCase() === currentEmail
           ? {
@@ -510,11 +731,110 @@ export function DeliveryProvider({ children }) {
             }
           : item
       ),
-    });
+    }));
+
+    if (getAccessToken('delivery_partner')) {
+      try {
+        const authPayload = {};
+        if (updates.name !== undefined) authPayload.fullname = updates.name;
+        if (updates.username !== undefined) authPayload.username = updates.username;
+        if (updates.phone !== undefined) authPayload.phone = updates.phone;
+        if (updates.address !== undefined) authPayload.address = updates.address;
+        if (updates.photoUrl !== undefined) authPayload.photo = updates.photoUrl;
+        if (updates.notificationsEnabled !== undefined) {
+          authPayload.notificationStatus = Boolean(updates.notificationsEnabled);
+        }
+
+        if (Object.keys(authPayload).length > 0) {
+          await updateProfileApi(authPayload, 'delivery_partner');
+        }
+
+        const partnerPayload = {};
+        if (updates.name !== undefined) partnerPayload.name = updates.name;
+        if (updates.city !== undefined) partnerPayload.city = updates.city;
+        if (updates.pincode !== undefined) partnerPayload.pincode = updates.pincode;
+        if (updates.availability !== undefined) partnerPayload.availability = updates.availability;
+        if (updates.vehicleType !== undefined) partnerPayload.vehicleType = updates.vehicleType;
+        if (updates.vehicleNumber !== undefined) partnerPayload.vehicleNumber = updates.vehicleNumber;
+        if (updates.licenseNumber !== undefined) partnerPayload.licenseNumber = updates.licenseNumber;
+        if (updates.phone !== undefined) partnerPayload.phone = updates.phone;
+
+        if (Object.keys(partnerPayload).length > 0) {
+          const updated = await updateDeliveryProfileApi(partnerPayload);
+          if (updated) {
+            persistState((prev) => ({
+              ...prev,
+              partnerProfile: { ...prev.partnerProfile, ...updated },
+            }));
+          }
+        }
+        return { ok: true };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not update profile.' };
+        }
+      }
+    }
+    return { ok: true };
   };
 
-  const confirmOrderPickup = (orderId, pickupNotes = '') => {
-    const target = state.assignedOrders.find((o) => o.id === orderId);
+  const changeDeliveryPassword = async ({ currentPassword, newPassword }) => {
+    if (getAccessToken('delivery_partner')) {
+      try {
+        await changePasswordApi({ currentPassword, newPassword }, 'delivery_partner');
+        return { ok: true, mode: 'backend' };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Unable to change password.' };
+        }
+      }
+    }
+    return { ok: true, mode: 'mock' };
+  };
+
+  const respondToDeliveryRequest = async (idOrAssignmentId, action) => {
+    const target =
+      state.pendingRequests.find(
+        (o) => o.id === idOrAssignmentId || o.assignmentId === idOrAssignmentId
+      ) || null;
+    if (!target) {
+      return { ok: false, error: 'Delivery request not found.' };
+    }
+
+    if (getAccessToken('delivery_partner')) {
+      try {
+        await respondDeliveryAssignmentApi(target.assignmentId || idOrAssignmentId, action);
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not submit delivery request response.' };
+        }
+      }
+    }
+
+    persistState((prev) => ({
+      ...prev,
+      pendingRequests: prev.pendingRequests.filter(
+        (o) => o.id !== target.id && o.assignmentId !== target.assignmentId
+      ),
+      assignedOrders:
+        action === 'accept'
+          ? [
+              {
+                ...target,
+                assignmentStatus: 'assigned',
+                status: target.status === 'pending_acceptance' ? 'accepted' : target.status,
+              },
+              ...prev.assignedOrders,
+            ]
+          : prev.assignedOrders,
+    }));
+    return { ok: true, action };
+  };
+
+  const confirmOrderPickup = async (orderId, pickupNotes = '') => {
+    const target = state.assignedOrders.find(
+      (o) => o.id === orderId || o.assignmentId === orderId
+    );
     if (!target) {
       return { ok: false, error: 'Order not found in assigned queue.' };
     }
@@ -522,45 +842,65 @@ export function DeliveryProvider({ children }) {
       return { ok: false, error: `Order ${orderId} pickup is already confirmed.` };
     }
 
+    let nextStatus = 'picked_up';
+    if (getAccessToken('delivery_partner')) {
+      try {
+        const updated = await confirmDeliveryPickupApi(
+          target.assignmentId || orderId,
+          pickupNotes
+        );
+        nextStatus = updated?.assignment_status || 'out_for_delivery';
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not confirm order pickup.' };
+        }
+      }
+    }
+
     const timeLabel = new Date().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
     });
 
-    persistState({
-      ...state,
-      assignedOrders: state.assignedOrders.map((order) =>
-        order.id === orderId
+    persistState((prev) => ({
+      ...prev,
+      assignedOrders: prev.assignedOrders.map((order) =>
+        order.id === target.id || order.assignmentId === target.assignmentId
           ? {
               ...order,
-              status: 'picked_up',
+              assignmentStatus: nextStatus,
+              status: nextStatus,
               pickedUpAt: timeLabel,
               pickupNotes: pickupNotes.trim(),
             }
           : order
       ),
-    });
+    }));
 
-    return { ok: true, status: 'picked_up' };
+    return { ok: true, status: nextStatus };
   };
 
   const updateAssignedOrderStatus = (orderId, nextStatus) => {
-    const target = state.assignedOrders.find((o) => o.id === orderId);
+    const target = state.assignedOrders.find(
+      (o) => o.id === orderId || o.assignmentId === orderId
+    );
     if (!target) {
       return { ok: false, error: 'Assigned order not found.' };
     }
 
-    persistState({
-      ...state,
-      assignedOrders: state.assignedOrders.map((order) =>
-        order.id === orderId ? { ...order, status: nextStatus } : order
+    persistState((prev) => ({
+      ...prev,
+      assignedOrders: prev.assignedOrders.map((order) =>
+        order.id === target.id ? { ...order, status: nextStatus } : order
       ),
-    });
+    }));
     return { ok: true, status: nextStatus };
   };
 
-  const confirmOrderDelivery = (orderId, { proofNote = '', codCollected = true } = {}) => {
-    const target = state.assignedOrders.find((o) => o.id === orderId);
+  const confirmOrderDelivery = async (orderId, { proofNote = '', codCollected = true } = {}) => {
+    const target = state.assignedOrders.find(
+      (o) => o.id === orderId || o.assignmentId === orderId
+    );
     if (!target) {
       return { ok: false, error: 'Order not found in assigned deliveries.' };
     }
@@ -569,6 +909,19 @@ export function DeliveryProvider({ children }) {
         ok: false,
         error: `Confirm Cash on Delivery collection of ₹${target.codAmount} first.`,
       };
+    }
+
+    if (getAccessToken('delivery_partner')) {
+      try {
+        await confirmDeliveryDropApi(target.assignmentId || orderId, {
+          codCollected: target.codAmount > 0 ? codCollected : true,
+          deliveryProofNote: proofNote.trim(),
+        });
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not complete delivery.' };
+        }
+      }
     }
 
     const deliveredTime = new Date().toLocaleTimeString([], {
@@ -581,8 +934,10 @@ export function DeliveryProvider({ children }) {
 
     const completedEntry = {
       id: target.id,
+      assignmentId: target.assignmentId,
+      orderId: target.orderId,
       date,
-      route: `${target.shopName} → ${shortArea}`,
+      route: `${target.shopName} -> ${shortArea}`,
       shopName: target.shopName,
       shopContact: target.shopContact,
       shopPhone: target.shopPhone,
@@ -597,6 +952,7 @@ export function DeliveryProvider({ children }) {
       distanceBonus: target.distanceBonus,
       tip: target.tip,
       earning: target.payout,
+      assignmentStatus: 'completed',
       status: 'completed',
       pickedUpAt: target.pickedUpAt || deliveredTime,
       deliveredAt: deliveredTime,
@@ -604,19 +960,101 @@ export function DeliveryProvider({ children }) {
       items: target.items,
     };
 
-    persistState({
-      ...state,
-      assignedOrders: state.assignedOrders.filter((order) => order.id !== orderId),
-      completedOrders: [completedEntry, ...state.completedOrders],
-    });
+    persistState((prev) => ({
+      ...prev,
+      assignedOrders: prev.assignedOrders.filter(
+        (order) => order.id !== target.id && order.assignmentId !== target.assignmentId
+      ),
+      completedOrders: [completedEntry, ...prev.completedOrders],
+    }));
 
     return { ok: true, completedOrder: completedEntry };
   };
 
+  const refreshDeliveryOrders = useCallback(
+    async (statusFilter = '') => {
+      if (!getAccessToken('delivery_partner')) return { ok: true, mode: 'mock' };
+      try {
+        const list = await listDeliveryAssignmentsApi(statusFilter);
+        if (!statusFilter) {
+          persistState((prev) => ({
+            ...prev,
+            pendingRequests: list.filter((a) => a.assignmentStatus === 'pending_acceptance'),
+            assignedOrders: list.filter((a) =>
+              ['assigned', 'picked_up', 'out_for_delivery'].includes(a.assignmentStatus)
+            ),
+            completedOrders: list.filter((a) => a.assignmentStatus === 'completed'),
+          }));
+        }
+        return { ok: true, assignments: list };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Failed to load delivery assignments.' };
+        }
+        return { ok: true, mode: 'mock' };
+      }
+    },
+    [persistState]
+  );
+
+  const fetchDeliveryEarnings = useCallback(async ({ from = '', to = '' } = {}) => {
+    if (getAccessToken('delivery_partner')) {
+      try {
+        const report = await getDeliveryEarningsApi({ from, to });
+        return { ok: true, report };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Failed to load delivery earnings.' };
+        }
+      }
+    }
+    const filtered = state.completedOrders.filter((o) => {
+      if (from && o.date < from) return false;
+      if (to && o.date > to) return false;
+      return true;
+    });
+    const totalEarnings = filtered.reduce((s, o) => s + Number(o.earning || 0), 0);
+    const totalTips = filtered.reduce((s, o) => s + Number(o.tip || 0), 0);
+    return {
+      ok: true,
+      report: {
+        completedCount: filtered.length,
+        totalEarnings,
+        totalTips,
+        deliveries: filtered,
+      },
+    };
+  }, [state.completedOrders]);
+
+  const markBackendNotificationRead = async (notifId) => {
+    setBackendNotifications((prev) =>
+      prev.map((n) => (n.id === notifId ? { ...n, is_read: true, read: true } : n))
+    );
+    if (getAccessToken('delivery_partner')) {
+      try {
+        await markNotificationReadApi(notifId, 'delivery_partner');
+      } catch {
+        // Optimistic UI update
+      }
+    }
+  };
+
+  const deleteBackendNotification = async (notifId) => {
+    setBackendNotifications((prev) => prev.filter((n) => n.id !== notifId));
+    if (getAccessToken('delivery_partner')) {
+      try {
+        await deleteNotificationApi(notifId, 'delivery_partner');
+      } catch {
+        // Optimistic UI update
+      }
+    }
+  };
+
   const getOrderById = (orderId) => {
     return (
-      state.assignedOrders.find((o) => o.id === orderId) ||
-      state.completedOrders.find((o) => o.id === orderId) ||
+      state.pendingRequests.find((o) => o.id === orderId || o.assignmentId === orderId) ||
+      state.assignedOrders.find((o) => o.id === orderId || o.assignmentId === orderId) ||
+      state.completedOrders.find((o) => o.id === orderId || o.assignmentId === orderId) ||
       null
     );
   };
@@ -669,9 +1107,16 @@ export function DeliveryProvider({ children }) {
         isDeliveryAuthenticated,
         isDeliveryApproved,
         deliveryHydrated,
+        deliveryLoading,
         partnerNotifications: state.partnerNotifications,
+        backendNotifications,
         adminPartnersLoading,
         refreshAdminDeliveryPartners,
+        syncDeliveryBackendData,
+        refreshDeliveryOrders,
+        fetchDeliveryEarnings,
+        markBackendNotificationRead,
+        deleteBackendNotification,
         submitDeliveryRequest,
         approvePartnerRequest,
         updatePartnerRequest,
@@ -684,9 +1129,12 @@ export function DeliveryProvider({ children }) {
         logoutDeliveryPartner,
         partnerProfile: state.partnerProfile,
         updatePartnerProfile,
+        changeDeliveryPassword,
+        pendingRequests: state.pendingRequests,
         assignedOrders: state.assignedOrders,
         completedOrders: state.completedOrders,
         getOrderById,
+        respondToDeliveryRequest,
         confirmOrderPickup,
         updateAssignedOrderStatus,
         confirmOrderDelivery,

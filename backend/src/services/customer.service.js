@@ -374,7 +374,8 @@ export async function placeCheckoutOrder(supabaseAdmin, customerId, body) {
       paid_at: paymentMethod === 'COD' ? null : new Date().toISOString(),
     });
 
-    createdOrders.push(order);
+    const fullOrder = await orderRepo.findOrderById(supabaseAdmin, order.id);
+    createdOrders.push(fullOrder);
   }
 
   await cartRepo.clearCart(supabaseAdmin, customerId);
@@ -426,23 +427,43 @@ export async function cancelCustomerOrder(supabaseAdmin, customerId, orderId, re
 
 export async function getOrderInvoice(supabaseAdmin, customerId, orderId) {
   const order = await getOrderDetails(supabaseAdmin, customerId, orderId);
+  const subtotal = Number(order.subtotal || 0);
+  const discountTotal = Number(order.discount_total || 0);
+  const deliveryFee = Number(order.delivery_fee || 0);
+  const totalAmount = Number(order.total_amount || 0);
+  const taxAmount =
+    order.tax_amount !== undefined && order.tax_amount !== null
+      ? Number(order.tax_amount)
+      : roundCurrency((Math.max(0, subtotal - discountTotal) * 5) / 105);
+
   return {
     invoiceNumber: order.invoice_number || `INV-${order.order_code}`,
     orderCode: order.order_code,
     orderDate: order.created_at,
     shop: {
       name: order.shops?.shop_name,
+      shop_name: order.shops?.shop_name,
       gstNumber: order.shops?.gst_number,
+      gst_number: order.shops?.gst_number,
       address: order.shops?.address,
       phone: order.shops?.phone,
     },
     shippingAddress: order.address_snapshot,
     items: order.order_items || [],
-    subtotal: Number(order.subtotal),
-    discountTotal: Number(order.discount_total),
-    taxAmount: Number(order.tax_amount),
-    deliveryFee: Number(order.delivery_fee),
-    totalAmount: Number(order.total_amount),
+    subtotal,
+    discountTotal,
+    taxRatePercent: 5,
+    taxAmount,
+    deliveryFee,
+    totalAmount,
+    totals: {
+      subtotal,
+      discount: discountTotal,
+      taxRatePercent: 5,
+      taxAmount,
+      deliveryFee,
+      finalPayable: totalAmount,
+    },
     payment: (order.payments || [])[0] || null,
   };
 }
@@ -452,7 +473,7 @@ export async function requestReturnOrReplacement(supabaseAdmin, customerId, orde
   if (!DELIVERED_EQUIVALENT_STATUSES.has(order.status)) {
     throw new AppError('Return or replacement is only available for delivered orders.', 422, 'NOT_DELIVERED');
   }
-  return orderRepo.insertReturnReplacement(supabaseAdmin, {
+  const ticket = await orderRepo.insertReturnReplacement(supabaseAdmin, {
     order_id: orderId,
     order_item_id: body.orderItemId || null,
     customer_id: customerId,
@@ -461,6 +482,10 @@ export async function requestReturnOrReplacement(supabaseAdmin, customerId, orde
     note: body.note || '',
     refund_amount: body.requestType === 'return' ? Number(order.total_amount) : 0,
   });
+  await orderRepo.updateOrderById(supabaseAdmin, orderId, {
+    status: body.requestType === 'return' ? 'return_requested' : 'replace_requested',
+  });
+  return ticket;
 }
 
 export async function ratePurchasedProduct(supabaseAdmin, customerId, body) {

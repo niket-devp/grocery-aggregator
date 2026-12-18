@@ -20,7 +20,7 @@ function PickupConfirmationPage() {
   const { assignedOrders, confirmOrderPickup, updateAssignedOrderStatus } = useDelivery();
 
   const pickupCandidates = assignedOrders.filter(
-    (o) => o.status === 'accepted' || o.status === 'packed'
+    (o) => o.status === 'accepted' || o.status === 'packed' || o.status === 'assigned'
   );
 
   const [selectedId, setSelectedId] = useState(
@@ -30,17 +30,20 @@ function PickupConfirmationPage() {
   const [itemsVerified, setItemsVerified] = useState(false);
   const [pickupNotes, setPickupNotes] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [confirmedOrderId, setConfirmedOrderId] = useState('');
 
   useEffect(() => {
     if (paramOrderId) {
       setSelectedId(paramOrderId);
+    } else if (!selectedId && (pickupCandidates[0]?.id || assignedOrders[0]?.id)) {
+      setSelectedId(pickupCandidates[0]?.id || assignedOrders[0]?.id);
     }
-  }, [paramOrderId]);
+  }, [paramOrderId, selectedId, pickupCandidates, assignedOrders]);
 
   const activeOrder = assignedOrders.find((o) => o.id === selectedId) || null;
 
-  const handleConfirmPickup = (event) => {
+  const handleConfirmPickup = async (event) => {
     event.preventDefault();
     if (!activeOrder) return;
     if (!itemsVerified || !bagSealed) {
@@ -48,14 +51,19 @@ function PickupConfirmationPage() {
       return;
     }
 
-    const result = confirmOrderPickup(activeOrder.id, pickupNotes);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
+    setSubmitting(true);
+    try {
+      const result = await confirmOrderPickup(activeOrder.id, pickupNotes);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
 
-    setError('');
-    setConfirmedOrderId(activeOrder.id);
+      setError('');
+      setConfirmedOrderId(activeOrder.id);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (assignedOrders.length === 0) {
@@ -97,7 +105,9 @@ function PickupConfirmationPage() {
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  updateAssignedOrderStatus(confirmedOrderId, 'out_for_delivery');
+                  if (activeOrder?.status !== 'out_for_delivery') {
+                    updateAssignedOrderStatus(confirmedOrderId, 'out_for_delivery');
+                  }
                   router.push(`/delivery/complete/${confirmedOrderId}`);
                 }}
               >
@@ -182,14 +192,17 @@ function PickupConfirmationPage() {
               <Button
                 type="submit"
                 disabled={
+                  submitting ||
                   activeOrder.status === 'picked_up' ||
                   activeOrder.status === 'out_for_delivery'
                 }
               >
-                {activeOrder.status === 'picked_up' ||
-                activeOrder.status === 'out_for_delivery'
-                  ? 'Pickup Already Confirmed'
-                  : 'Confirm Order Pickup'}
+                {submitting
+                  ? 'Confirming...'
+                  : activeOrder.status === 'picked_up' ||
+                      activeOrder.status === 'out_for_delivery'
+                    ? 'Pickup Already Confirmed'
+                    : 'Confirm Order Pickup'}
               </Button>
               <Link href={`/delivery/orders/${activeOrder.id}`}>
                 <Button variant="secondary">Order Details</Button>

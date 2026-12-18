@@ -12,7 +12,7 @@ export async function listDeliveryPartners(supabase, statusFilter = '') {
 export async function findPartnerByUserId(supabase, userId) {
   const { data } = await supabase
     .from('delivery_partners')
-    .select('*')
+    .select('*, users!delivery_partners_user_id_fkey(fullname, username, email, phone, address, photo, notification_status)')
     .eq('user_id', userId)
     .maybeSingle();
   return data || null;
@@ -67,7 +67,7 @@ export async function listAssignmentsForPartner(supabase, partnerId) {
   return unwrapSupabase(
     await supabase
       .from('delivery_assignments')
-      .select('*, orders(id, order_code, address_snapshot, total_amount, status, users!orders_customer_id_fkey(fullname, phone), shops(shop_name, address, phone, pincode), payments(payment_method, payment_status))')
+      .select('*, orders(id, order_code, address_snapshot, delivery_instructions, total_amount, status, users!orders_customer_id_fkey(fullname, phone), shops(shop_name, address, phone, pincode), payments(payment_method, payment_status), order_items(id, product_name_snapshot, unit_snapshot, quantity))')
       .eq('delivery_partner_id', partnerId)
       .order('created_at', { ascending: false })
   );

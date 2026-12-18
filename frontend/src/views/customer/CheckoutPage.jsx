@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import PageHeader from '../../components/common/PageHeader';
@@ -38,7 +38,7 @@ const BANK_OPTIONS = [
 
 function CheckoutPage() {
   const router = useRouter();
-  const { customer, cartItems, shopGroups, cartTotals, placeOrder } = useCustomer();
+  const { customer, cartItems, shopGroups, cartTotals, placeOrder, validateCouponCode } = useCustomer();
   const { pincode } = usePincode();
   const primaryAddress =
     customer.addresses.find((a) => a.isDefault) || customer.addresses[0] || {};
@@ -80,6 +80,51 @@ function CheckoutPage() {
   const [errors, setErrors] = useState({});
   const [detectingLoc, setDetectingLoc] = useState(false);
   const [locNotice, setLocNotice] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [couponStatus, setCouponStatus] = useState(null);
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+
+  useEffect(() => {
+    if (!selectedAddressId && primaryAddress.id) {
+      setSelectedAddressId(primaryAddress.id);
+      setFullName((prev) => prev || primaryAddress.fullName || customer.name || '');
+      setPhone((prev) => prev || primaryAddress.phone || customer.phone || '');
+      setStreet((prev) => prev || primaryAddress.street || '');
+      setCity((prev) => prev || primaryAddress.city || '');
+      setDeliveryPincode((prev) => prev || pincode || primaryAddress.pincode || '');
+    }
+  }, [primaryAddress.id, primaryAddress.fullName, primaryAddress.phone, primaryAddress.street, primaryAddress.city, primaryAddress.pincode, selectedAddressId, customer.name, customer.phone, pincode]);
+
+  const handleApplyCoupon = async () => {
+    if (!couponInput.trim()) {
+      setCouponStatus({ variant: 'warning', message: 'Enter a coupon code first.' });
+      return;
+    }
+    setApplyingCoupon(true);
+    setCouponStatus(null);
+    try {
+      const res = await validateCouponCode(couponInput);
+      if (res.ok) {
+        setAppliedCoupon({
+          code: res.offer?.code || couponInput.trim().toUpperCase(),
+          discountAmount: Number(res.discountAmount || 0),
+          title: res.offer?.title || 'Promo applied',
+        });
+        setCouponStatus({
+          variant: 'success',
+          message: `${res.offer?.code || couponInput.trim().toUpperCase()} applied (₹${Number(res.discountAmount || 0).toFixed(2)} off).`,
+        });
+      } else {
+        setAppliedCoupon(null);
+        setCouponStatus({ variant: 'warning', message: res.error || 'Invalid coupon code.' });
+      }
+    } finally {
+      setApplyingCoupon(false);
+    }
+  };
 
   const handleUseCurrentLocation = async () => {
     setLocNotice('');
@@ -120,7 +165,7 @@ function CheckoutPage() {
     );
   }
 
-  const handlePlaceOrder = (event) => {
+  const handlePlaceOrder = async (event) => {
     event.preventDefault();
     const nextErrors = {};
 
@@ -177,20 +222,42 @@ function CheckoutPage() {
     }
 
     setErrors({});
-    const result = placeOrder({
-      address: {
-        fullName: fullName.trim(),
-        phone: phone.trim(),
-        street: street.trim(),
-        city: city.trim(),
-        pincode: deliveryPincode.trim(),
-      },
-      paymentMethod,
-      paymentSummary,
-    });
+    setSubmitError('');
+    setSubmittingOrder(true);
+    try {
+      const result = await placeOrder({
+        address: {
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          street: street.trim(),
+          city: city.trim(),
+          pincode: deliveryPincode.trim(),
+        },
+        addressId: selectedAddressId || undefined,
+        paymentMethod,
+        paymentDetails: {
+          upiId: upiId.trim(),
+          upiApp,
+          cardNumber: cardNumber.replace(/\D/g, ''),
+          expiry: cardExpiry.trim(),
+          cvv: cardCvv.trim(),
+          accountNumber: accountNumber.replace(/\D/g, ''),
+          bankIfsc: ifscCode.trim().toUpperCase(),
+        },
+        paymentSummary,
+        couponCode: appliedCoupon?.code || undefined,
+      });
 
-    if (result?.primaryOrder) {
-      router.push(`/order-confirmation/${result.primaryOrder.id}`);
+      if (result?.ok === false) {
+        setSubmitError(result.error || 'Could not place order. Please review your details.');
+        return;
+      }
+
+      if (result?.primaryOrder) {
+        router.push(`/order-confirmation/${result.primaryOrder.id}`);
+      }
+    } finally {
+      setSubmittingOrder(false);
     }
   };
 
@@ -462,6 +529,32 @@ function CheckoutPage() {
               </div>
             ))}
 
+            <div className="stack-sm section-subcard">
+              <div className="row-wrap" style={{ alignItems: 'flex-end' }}>
+                <div style={{ flex: 1, minWidth: '150px' }}>
+                  <Input
+                    id="checkout-coupon"
+                    label="Promo / Coupon Code"
+                    placeholder="e.g. FRESH50"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={applyingCoupon}
+                  onClick={handleApplyCoupon}
+                >
+                  {applyingCoupon ? 'Checking...' : 'Apply Coupon'}
+                </Button>
+              </div>
+              {couponStatus && (
+                <Notification variant={couponStatus.variant} message={couponStatus.message} />
+              )}
+            </div>
+
             <div className="stack-sm summary-total-row">
               <div className="row-between">
                 <span className="text-muted">Subtotal</span>
@@ -470,7 +563,7 @@ function CheckoutPage() {
               <div className="row-between">
                 <span className="text-muted">Discount</span>
                 <span style={{ color: 'var(--color-success)' }}>
-                  −₹{cartTotals.discount.toFixed(2)}
+                  −₹{(cartTotals.discount + (appliedCoupon?.discountAmount || 0)).toFixed(2)}
                 </span>
               </div>
               <div className="row-between">
@@ -481,12 +574,18 @@ function CheckoutPage() {
               </div>
               <div className="row-between">
                 <strong>Payable Total</strong>
-                <strong>₹{cartTotals.total.toFixed(2)}</strong>
+                <strong>
+                  ₹{Math.max(0, cartTotals.total - (appliedCoupon?.discountAmount || 0)).toFixed(2)}
+                </strong>
               </div>
             </div>
 
-            <Button type="submit" fullWidth>
-              Place Order
+            {submitError && (
+              <Notification variant="danger" title="Checkout Failed" message={submitError} />
+            )}
+
+            <Button type="submit" fullWidth disabled={submittingOrder}>
+              {submittingOrder ? 'Placing Order...' : 'Place Order'}
             </Button>
           </div>
         </Card>

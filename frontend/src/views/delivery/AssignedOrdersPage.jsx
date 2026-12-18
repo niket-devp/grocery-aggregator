@@ -17,20 +17,40 @@ const STATUS_FILTER_OPTIONS = [
   { label: 'Picked Up / In Transit', value: 'in_transit' },
 ];
 
+const PICKUP_READY_STATUSES = new Set(['accepted', 'packed', 'assigned']);
+
 function AssignedOrdersPage() {
-  const { assignedOrders, updateAssignedOrderStatus } = useDelivery();
+  const {
+    pendingRequests = [],
+    assignedOrders,
+    respondToDeliveryRequest,
+    updateAssignedOrderStatus,
+  } = useDelivery();
   const [statusFilter, setStatusFilter] = useState('');
   const [feedback, setFeedback] = useState('');
 
   const filteredOrders = useMemo(() => {
     if (!statusFilter) return assignedOrders;
     if (statusFilter === 'pickup_ready') {
-      return assignedOrders.filter((o) => o.status === 'accepted' || o.status === 'packed');
+      return assignedOrders.filter((o) => PICKUP_READY_STATUSES.has(o.status));
     }
     return assignedOrders.filter(
       (o) => o.status === 'picked_up' || o.status === 'out_for_delivery'
     );
   }, [assignedOrders, statusFilter]);
+
+  const handleRespond = async (order, action) => {
+    const res = await respondToDeliveryRequest(order.assignmentId || order.id, action);
+    if (res?.ok) {
+      setFeedback(
+        action === 'accept'
+          ? `Order ${order.id} accepted into your active queue.`
+          : `Order ${order.id} rejected.`
+      );
+    } else if (res?.error) {
+      setFeedback(res.error);
+    }
+  };
 
   const handleMarkOutForDelivery = (orderId) => {
     const res = updateAssignedOrderStatus(orderId, 'out_for_delivery');
@@ -62,6 +82,51 @@ function AssignedOrdersPage() {
           />
         </div>
       </Card>
+
+      {pendingRequests.length > 0 && (
+        <Card
+          title="Pending Delivery Requests"
+          subtitle="Accept incoming store delivery assignments before picking up."
+        >
+          <div className="stack-md">
+            {pendingRequests.map((reqOrder) => (
+              <div key={reqOrder.id} className="delivery-order-card">
+                <div className="row-between">
+                  <div className="row-wrap">
+                    <strong>{reqOrder.id}</strong>
+                    <StatusBadge status="pending" />
+                  </div>
+                  <span className="delivery-payout-pill">Payout ₹{reqOrder.payout}</span>
+                </div>
+                <div className="delivery-stops">
+                  <div className="delivery-stop">
+                    <span className="delivery-stop-label">Shopkeeper Pickup</span>
+                    <strong>{reqOrder.shopName}</strong>
+                    <span className="text-muted">{reqOrder.pickupAddress}</span>
+                  </div>
+                  <div className="delivery-stop">
+                    <span className="delivery-stop-label">Customer Delivery</span>
+                    <strong>{reqOrder.customerName}</strong>
+                    <span className="text-muted">{reqOrder.deliveryAddress}</span>
+                  </div>
+                </div>
+                <div className="delivery-actions">
+                  <Button size="sm" onClick={() => handleRespond(reqOrder, 'accept')}>
+                    Accept Request
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleRespond(reqOrder, 'reject')}
+                  >
+                    Reject Request
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {filteredOrders.length > 0 ? (
         <div className="stack-md">
@@ -111,7 +176,7 @@ function AssignedOrdersPage() {
                       View Details
                     </Button>
                   </Link>
-                  {(order.status === 'accepted' || order.status === 'packed') && (
+                  {(order.status === 'accepted' || order.status === 'packed' || order.status === 'assigned') && (
                     <Link href={`/delivery/pickup/${order.id}`}>
                       <Button size="sm">Confirm Pickup</Button>
                     </Link>

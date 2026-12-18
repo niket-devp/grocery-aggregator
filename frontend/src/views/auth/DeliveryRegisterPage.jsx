@@ -38,7 +38,11 @@ function DeliveryRegisterPage() {
   const [licenseNumber, setLicenseNumber] = useState('');
   const [photoName, setPhotoName] = useState('');
   const [documentName, setDocumentName] = useState('');
+  const [photoFile, setPhotoFile] = useState(null);
+  const [documentFile, setDocumentFile] = useState(null);
   const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [detectingLoc, setDetectingLoc] = useState(false);
   const [locNotice, setLocNotice] = useState('');
 
@@ -91,7 +95,7 @@ function DeliveryRegisterPage() {
     );
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
     const digits = mobile.replace(/\D/g, '');
@@ -111,20 +115,31 @@ function DeliveryRegisterPage() {
     }
 
     setErrors({});
-    delivery?.submitDeliveryRequest({
-      name,
-      phone: digits,
-      email,
-      submittedByEmail: customer.email,
-      address,
-      city,
-      pincode,
-      vehicleType,
-      vehicleNumber,
-      licenseNumber,
-      photoName,
-      documentName,
-    });
+    setSubmitError('');
+    setSubmitting(true);
+    try {
+      const result = await delivery?.submitDeliveryRequest({
+        name,
+        phone: digits,
+        email,
+        submittedByEmail: customer.email,
+        address,
+        city,
+        pincode,
+        vehicleType,
+        vehicleNumber,
+        licenseNumber,
+        photoName,
+        documentName,
+        photoFile,
+        documentFile,
+      });
+      if (result?.ok === false) {
+        setSubmitError(result.error || 'Could not submit delivery partner registration.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -334,7 +349,11 @@ function DeliveryRegisterPage() {
                   type="file"
                   accept="image/*"
                   className="field-input"
-                  onChange={(e) => setPhotoName(e.target.files?.[0]?.name || '')}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    setPhotoFile(file);
+                    setPhotoName(file?.name || '');
+                  }}
                 />
                 {photoName && <span className="field-helper">Selected: {photoName}</span>}
               </div>
@@ -348,14 +367,22 @@ function DeliveryRegisterPage() {
                   type="file"
                   accept=".pdf,image/*"
                   className="field-input"
-                  onChange={(e) => setDocumentName(e.target.files?.[0]?.name || '')}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    setDocumentFile(file);
+                    setDocumentName(file?.name || '');
+                  }}
                 />
                 {documentName && <span className="field-helper">Selected: {documentName}</span>}
               </div>
             </div>
 
-            <Button type="submit" fullWidth>
-              Submit Details
+            {submitError && (
+              <Notification variant="danger" title="Submission Failed" message={submitError} />
+            )}
+
+            <Button type="submit" fullWidth disabled={submitting}>
+              {submitting ? 'Submitting...' : 'Submit Details'}
             </Button>
           </form>
         )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import PageHeader from '../../components/common/PageHeader';
@@ -9,15 +9,27 @@ import Button from '../../components/common/Button';
 import StatusBadge from '../../components/common/StatusBadge';
 import Notification from '../../components/common/Notification';
 import EmptyState from '../../components/common/EmptyState';
+import { getAccessToken } from '../../api/apiClient';
 import { useDelivery } from '../../context/DeliveryContext';
 import './DeliveryPanel.css';
 
 function DeliveryOrderDetailsPage() {
   const { orderId } = useParams() || {};
-  const { getOrderById, updateAssignedOrderStatus } = useDelivery();
+  const {
+    getOrderById,
+    refreshDeliveryOrders,
+    respondToDeliveryRequest,
+    updateAssignedOrderStatus,
+  } = useDelivery();
   const [feedback, setFeedback] = useState('');
 
   const order = getOrderById(orderId);
+
+  useEffect(() => {
+    if (!order && getAccessToken('delivery_partner')) {
+      refreshDeliveryOrders();
+    }
+  }, [order, refreshDeliveryOrders]);
 
   if (!order) {
     return (
@@ -145,7 +157,28 @@ function DeliveryOrderDetailsPage() {
       {!isCompleted && (
         <Card title="Update Order Status">
           <div className="delivery-actions">
-            {(order.status === 'accepted' || order.status === 'packed') && (
+            {order.status === 'pending_acceptance' && (
+              <>
+                <Button
+                  onClick={async () => {
+                    const res = await respondToDeliveryRequest(order.assignmentId || order.id, 'accept');
+                    if (res?.ok) setFeedback(`Order ${order.id} accepted.`);
+                  }}
+                >
+                  Accept Request
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    const res = await respondToDeliveryRequest(order.assignmentId || order.id, 'reject');
+                    if (res?.ok) setFeedback(`Order ${order.id} rejected.`);
+                  }}
+                >
+                  Reject Request
+                </Button>
+              </>
+            )}
+            {(order.status === 'accepted' || order.status === 'packed' || order.status === 'assigned') && (
               <Link href={`/delivery/pickup/${order.id}`}>
                 <Button>Proceed to Pickup Confirmation</Button>
               </Link>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import StatCard from '../../components/common/StatCard';
@@ -77,6 +77,19 @@ function ProfilePage() {
 
   const [deleteTarget, setDeleteTarget] = useState(null);
 
+  useEffect(() => {
+    if (customer.defaultPincode) {
+      setDefaultPincode((prev) => prev || customer.defaultPincode);
+    }
+    if (customer.name) {
+      setAddrFullName((prev) => prev || customer.name);
+    }
+    if (customer.phone) {
+      const normalized = String(customer.phone).replace(/\D/g, '').slice(-10);
+      if (normalized) setAddrPhone((prev) => prev || normalized);
+    }
+  }, [customer.defaultPincode, customer.name, customer.phone]);
+
   const handleUseLocationForNew = async () => {
     setAddrError('');
     setDetectingLoc(true);
@@ -93,7 +106,7 @@ function ProfilePage() {
     }
   };
 
-  const handleAddAddress = (event) => {
+  const handleAddAddress = async (event) => {
     event.preventDefault();
     const validationError = validateAddressFields({
       label: addrLabel,
@@ -110,7 +123,7 @@ function ProfilePage() {
     }
 
     setAddrError('');
-    addAddress({
+    const result = await addAddress({
       label: addrLabel.trim(),
       fullName: addrFullName.trim(),
       phone: addrPhone.replace(/\D/g, '').slice(-10),
@@ -121,6 +134,10 @@ function ProfilePage() {
       pincode: addrPincode.trim(),
       isDefault: addrIsDefault,
     });
+    if (result?.ok === false) {
+      setAddrError(result.error || 'Could not save address.');
+      return;
+    }
     setAddrFeedback(`Added "${addrLabel.trim()}" address.`);
     setAddrLabel('');
     setAddrStreet('');
@@ -145,7 +162,7 @@ function ProfilePage() {
     setEditError('');
   };
 
-  const handleEditAddressSave = (event) => {
+  const handleEditAddressSave = async (event) => {
     event.preventDefault();
     if (!editingAddress) return;
 
@@ -163,7 +180,7 @@ function ProfilePage() {
       return;
     }
 
-    updateAddress(editingAddress.id, {
+    const result = await updateAddress(editingAddress.id, {
       label: editLabel.trim(),
       fullName: editFullName.trim(),
       phone: editPhone.replace(/\D/g, '').slice(-10),
@@ -174,6 +191,10 @@ function ProfilePage() {
       pincode: editPincode.trim(),
       isDefault: editIsDefault,
     });
+    if (result?.ok === false) {
+      setEditError(result.error || 'Could not update address.');
+      return;
+    }
     setAddrFeedback(`Updated "${editLabel.trim()}" address.`);
     setEditingAddress(null);
   };
@@ -526,9 +547,13 @@ function ProfilePage() {
         }
         confirmLabel="Remove"
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => {
-          removeAddress(deleteTarget.id);
-          setAddrFeedback(`Removed "${deleteTarget.label}" address.`);
+        onConfirm={async () => {
+          const result = await removeAddress(deleteTarget.id);
+          if (result?.ok === false) {
+            setAddrError(result.error || 'Could not remove address.');
+          } else {
+            setAddrFeedback(`Removed "${deleteTarget.label}" address.`);
+          }
           setDeleteTarget(null);
         }}
       />

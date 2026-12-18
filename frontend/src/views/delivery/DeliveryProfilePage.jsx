@@ -1,10 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import PageHeader from '../../components/common/PageHeader';
+import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
 import Dropdown from '../../components/common/Dropdown';
 import ProfilePanel from '../../components/domain/ProfilePanel';
+import NotificationTypeCard from '../../components/domain/NotificationTypeCard';
 import { useDelivery } from '../../context/DeliveryContext';
 
 const AVAILABILITY_OPTIONS = [
@@ -24,7 +26,12 @@ function DeliveryProfilePage() {
     partnerProfile,
     isDeliveryAuthenticated,
     updatePartnerProfile,
+    changeDeliveryPassword,
     logoutDeliveryPartner,
+    backendNotifications = [],
+    partnerNotifications = [],
+    markBackendNotificationRead,
+    deleteBackendNotification,
   } = useDelivery();
 
   const [city, setCity] = useState(partnerProfile.city);
@@ -32,6 +39,25 @@ function DeliveryProfilePage() {
   const [vehicleNumber, setVehicleNumber] = useState(partnerProfile.vehicleNumber);
   const [licenseNumber, setLicenseNumber] = useState(partnerProfile.licenseNumber);
   const [availability, setAvailability] = useState(partnerProfile.availability);
+
+  useEffect(() => {
+    setCity(partnerProfile.city || '');
+    setVehicleType(partnerProfile.vehicleType || 'EV Scooter');
+    setVehicleNumber(partnerProfile.vehicleNumber || '');
+    setLicenseNumber(partnerProfile.licenseNumber || '');
+    setAvailability(partnerProfile.availability || 'available');
+  }, [
+    partnerProfile.city,
+    partnerProfile.vehicleType,
+    partnerProfile.vehicleNumber,
+    partnerProfile.licenseNumber,
+    partnerProfile.availability,
+  ]);
+
+  const recentNotifications = [
+    ...backendNotifications.map((n) => ({ ...n, source: 'backend' })),
+    ...partnerNotifications.map((n) => ({ ...n, source: 'local' })),
+  ].slice(0, 5);
 
   return (
     <div className="stack-lg">
@@ -57,6 +83,7 @@ function DeliveryProfilePage() {
         onToggleNotifications={(checked) =>
           updatePartnerProfile({ notificationsEnabled: checked })
         }
+        onChangePassword={changeDeliveryPassword}
         onLogout={logoutDeliveryPartner}
         onResetExtra={() => {
           setCity(partnerProfile.city);
@@ -107,6 +134,39 @@ function DeliveryProfilePage() {
           </>
         )}
       />
+
+      {recentNotifications.length > 0 && (
+        <Card
+          title="Recent Partner Notifications"
+          subtitle="Assignment alerts and account updates."
+        >
+          <div className="stack-sm">
+            {recentNotifications.map((notifItem) => (
+              <NotificationTypeCard
+                key={notifItem.id}
+                notif={{
+                  ...notifItem,
+                  read: Boolean(notifItem.is_read ?? notifItem.read),
+                  createdAt: notifItem.created_at
+                    ? String(notifItem.created_at).slice(0, 10)
+                    : notifItem.createdAt || '',
+                }}
+                portal="delivery"
+                onMarkRead={
+                  notifItem.source === 'backend'
+                    ? () => markBackendNotificationRead(notifItem.id)
+                    : undefined
+                }
+                onDismiss={
+                  notifItem.source === 'backend'
+                    ? () => deleteBackendNotification(notifItem.id)
+                    : undefined
+                }
+              />
+            ))}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

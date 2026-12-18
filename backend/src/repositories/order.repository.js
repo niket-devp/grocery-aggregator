@@ -20,7 +20,7 @@ export async function listOrdersForCustomer(supabase, customerId) {
   return unwrapSupabase(
     await supabase
       .from('orders')
-      .select('*, shops(shop_name, gst_number, address, phone), shop_orders(*), order_items(*), payments(*), order_status_history(*)')
+      .select('*, shops(shop_name, gst_number, address, phone), shop_orders(*), order_items(*), payments(*), order_status_history(*), delivery_assignments(*, delivery_partners(name, phone, vehicle_type, vehicle_number))')
       .eq('customer_id', customerId)
       .order('created_at', { ascending: false })
   );

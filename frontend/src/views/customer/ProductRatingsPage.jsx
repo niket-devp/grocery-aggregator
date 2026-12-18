@@ -42,17 +42,26 @@ function ProductRatingsPage() {
         (order.items || []).forEach((item) => {
           const id = item.productId || item.id;
           if (id && !byId.has(id)) {
-            byId.set(id, { id, name: item.name, unit: item.unit, shopName: order.shopName });
+            byId.set(id, {
+              id,
+              masterProductId: item.masterProductId,
+              orderId: order.rawId || order.id,
+              name: item.name,
+              unit: item.unit,
+              shopName: order.shopName,
+            });
           }
         });
       });
     return Array.from(byId.values());
   }, [orders]);
 
-  const handleRate = (event, product) => {
+  const handleRate = async (event, product) => {
     event.preventDefault();
-    const result = submitProductRating({
+    const result = await submitProductRating({
       productId: product.id,
+      masterProductId: product.masterProductId,
+      orderId: product.orderId,
       rating: draftStars[product.id] || 5,
       comment: draftComment[product.id] || '',
     });

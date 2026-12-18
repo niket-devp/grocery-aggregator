@@ -1,7 +1,27 @@
 'use client';
 
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getAccessToken } from '../api/apiClient';
+import {
+  addCartItemApi,
+  cancelCustomerOrderApi,
+  checkoutOrderApi,
+  createAddressApi,
+  deleteAddressApi,
+  deleteCartItemApi,
+  getCartApi,
+  getCustomerOrderDetailApi,
+  getOrderInvoiceApi,
+  listAddressesApi,
+  listCustomerOrdersApi,
+  normalizeInvoiceFromApi,
+  notifyOutOfStockApi,
+  ratePurchasedProductApi,
+  requestReturnOrReplacementApi,
+  updateAddressApi,
+  updateCartItemApi,
+  validateOfferApi,
+} from '../api/customerApi';
 import {
   changePasswordApi,
   deleteNotificationApi,
@@ -159,6 +179,7 @@ export function CustomerProvider({ children }) {
       setIsAuthenticated(true);
       if (getAccessToken('customer')) {
         syncBackendNotifications();
+        syncCustomerBackendData();
       }
     }
     const restoredNotifs = loadCustomerNotifications();
@@ -262,13 +283,59 @@ export function CustomerProvider({ children }) {
     }
   };
 
+  const syncCustomerBackendData = async ({ guestCartItems = [] } = {}) => {
+    if (!getAccessToken('customer')) return;
+    try {
+      if (guestCartItems.length > 0) {
+        await Promise.allSettled(
+          guestCartItems.map((item) => addCartItemApi(item.id, item.quantity || 1))
+        );
+      }
+
+      const [addrRes, cartRes, ordersRes] = await Promise.allSettled([
+        listAddressesApi(),
+        getCartApi(),
+        listCustomerOrdersApi(),
+      ]);
+
+      if (addrRes.status === 'fulfilled') {
+        setCustomer((prev) => {
+          const nextCustomer = { ...prev, addresses: addrRes.value };
+          try {
+            window.sessionStorage?.setItem(
+              CUSTOMER_AUTH_KEY,
+              JSON.stringify({ customer: nextCustomer, isAuthenticated: true })
+            );
+          } catch {
+            // Ignore storage errors
+          }
+          return nextCustomer;
+        });
+      }
+
+      if (cartRes.status === 'fulfilled') {
+        setCartItems(cartRes.value.items || []);
+      }
+
+      if (ordersRes.status === 'fulfilled') {
+        setOrders(ordersRes.value || []);
+      }
+    } catch {
+      // Keep local state if offline
+    }
+  };
+
   const loginCustomerWithBackend = async ({ identifier, email, password }) => {
     const loginId = (identifier || email || '').trim();
+    const guestCartSnapshot = [...cartItems];
     try {
       const data = await loginApi({ identifier: loginId, password, role: 'customer' });
       const mapped = mapBackendProfile(data?.user, loginId);
       persistAuth(mapped, true);
-      await syncBackendNotifications();
+      await Promise.allSettled([
+        syncBackendNotifications(),
+        syncCustomerBackendData({ guestCartItems: guestCartSnapshot }),
+      ]);
       return { ok: true, mode: 'backend', user: mapped };
     } catch (err) {
       if (err?.isNetworkUnavailable) {
@@ -338,8 +405,13 @@ export function CustomerProvider({ children }) {
   };
 
   const logoutCustomer = () => {
+    const hadBackendToken = Boolean(getAccessToken('customer'));
     logoutApi('customer');
-    persistAuth(customer, false);
+    persistAuth(hadBackendToken ? EMPTY_CUSTOMER : customer, false);
+    if (hadBackendToken) {
+      setCartItems([]);
+      setOrders([]);
+    }
   };
 
   const updateProfile = (updates) => {
@@ -378,20 +450,46 @@ export function CustomerProvider({ children }) {
     }
   };
 
-  const addAddress = (newAddress) => {
-    const id = `addr-${Date.now()}`;
+  const addAddress = async (newAddress) => {
+    const tempId = `local-addr-${Date.now()}`;
     const shouldBeDefault = Boolean(newAddress.isDefault) || customer.addresses.length === 0;
     const baseAddresses = shouldBeDefault
       ? customer.addresses.map((a) => ({ ...a, isDefault: false }))
       : customer.addresses;
-    const nextAddresses = [
-      ...baseAddresses,
-      { ...newAddress, id, isDefault: shouldBeDefault },
-    ];
+    const optimisticEntry = { ...newAddress, id: tempId, isDefault: shouldBeDefault };
+    const nextAddresses = [...baseAddresses, optimisticEntry];
     persistAuth({ ...customer, addresses: nextAddresses }, isAuthenticated);
+
+    if (getAccessToken('customer')) {
+      try {
+        const created = await createAddressApi({
+          ...newAddress,
+          isDefault: shouldBeDefault,
+        });
+        setCustomer((prev) => {
+          const updated = prev.addresses.map((a) => (a.id === tempId ? created : a));
+          const next = { ...prev, addresses: updated };
+          try {
+            window.sessionStorage?.setItem(
+              CUSTOMER_AUTH_KEY,
+              JSON.stringify({ customer: next, isAuthenticated: true })
+            );
+          } catch {
+            // Ignore storage errors
+          }
+          return next;
+        });
+        return { ok: true, address: created };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not save address.' };
+        }
+      }
+    }
+    return { ok: true, address: optimisticEntry };
   };
 
-  const updateAddress = (addressId, updates) => {
+  const updateAddress = async (addressId, updates) => {
     const wantsDefault = updates.isDefault === true;
     const nextAddresses = customer.addresses.map((addr) => {
       if (addr.id === addressId) {
@@ -400,17 +498,43 @@ export function CustomerProvider({ children }) {
       return wantsDefault ? { ...addr, isDefault: false } : addr;
     });
     persistAuth({ ...customer, addresses: nextAddresses }, isAuthenticated);
+
+    if (getAccessToken('customer') && !String(addressId).startsWith('local-addr-')) {
+      try {
+        const updated = await updateAddressApi(addressId, updates);
+        setCustomer((prev) => ({
+          ...prev,
+          addresses: prev.addresses.map((a) => (a.id === addressId ? updated : a)),
+        }));
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not update address.' };
+        }
+      }
+    }
+    return { ok: true };
   };
 
-  const removeAddress = (addressId) => {
+  const removeAddress = async (addressId) => {
     const remaining = customer.addresses.filter((addr) => addr.id !== addressId);
     if (remaining.length > 0 && !remaining.some((a) => a.isDefault)) {
       remaining[0] = { ...remaining[0], isDefault: true };
     }
     persistAuth({ ...customer, addresses: remaining }, isAuthenticated);
+
+    if (getAccessToken('customer') && !String(addressId).startsWith('local-addr-')) {
+      try {
+        await deleteAddressApi(addressId);
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not remove address.' };
+        }
+      }
+    }
+    return { ok: true };
   };
 
-  const setDefaultAddress = (addressId) => {
+  const setDefaultAddress = async (addressId) => {
     const nextAddresses = customer.addresses.map((addr) => ({
       ...addr,
       isDefault: addr.id === addressId,
@@ -424,37 +548,97 @@ export function CustomerProvider({ children }) {
       },
       isAuthenticated
     );
+
+    if (getAccessToken('customer') && !String(addressId).startsWith('local-addr-')) {
+      try {
+        await updateAddressApi(addressId, { isDefault: true });
+      } catch {
+        // Keep optimistic default
+      }
+    }
+    return { ok: true };
   };
 
-  const addToCart = (product) => {
+  const addToCart = async (product) => {
     if (!product || (typeof product.stock === 'number' && product.stock <= 0)) {
       return;
     }
+    const existing = cartItems.find((item) => item.id === product.id);
+    const maxStock = typeof product.stock === 'number' ? product.stock : Infinity;
+    const nextQty = existing ? existing.quantity + 1 : 1;
+    if (nextQty > maxStock) return;
+
     setCartItems((prev) => {
-      const existing = prev.find((item) => item.id === product.id);
-      if (existing) {
-        const maxStock = typeof product.stock === 'number' ? product.stock : Infinity;
-        if (existing.quantity >= maxStock) return prev;
+      const match = prev.find((item) => item.id === product.id);
+      if (match) {
+        const limit = typeof product.stock === 'number' ? product.stock : Infinity;
+        if (match.quantity >= limit) return prev;
         return prev.map((item) =>
           item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
         );
       }
       return [...prev, { ...product, quantity: 1 }];
     });
+
+    if (getAccessToken('customer')) {
+      try {
+        const saved = await addCartItemApi(product.id, nextQty);
+        if (saved?.cart_items_id) {
+          setCartItems((prev) =>
+            prev.map((item) =>
+              item.id === product.id
+                ? { ...item, cartItemId: saved.cart_items_id, quantity: saved.quantity ?? item.quantity }
+                : item
+            )
+          );
+        }
+      } catch {
+        // Keep optimistic state if offline
+      }
+    }
   };
 
-  const incrementQuantity = (productId) => {
+  const incrementQuantity = async (productId) => {
+    const existing = cartItems.find((item) => item.id === productId);
+    if (!existing) return;
+    const maxStock = typeof existing.stock === 'number' ? existing.stock : Infinity;
+    if (existing.quantity >= maxStock) return;
+    const nextQty = existing.quantity + 1;
+
     setCartItems((prev) =>
       prev.map((item) => {
         if (item.id !== productId) return item;
-        const maxStock = typeof item.stock === 'number' ? item.stock : Infinity;
-        if (item.quantity >= maxStock) return item;
+        const limit = typeof item.stock === 'number' ? item.stock : Infinity;
+        if (item.quantity >= limit) return item;
         return { ...item, quantity: item.quantity + 1 };
       })
     );
+
+    if (getAccessToken('customer')) {
+      try {
+        if (existing.cartItemId) {
+          await updateCartItemApi(existing.cartItemId, nextQty);
+        } else {
+          const saved = await addCartItemApi(productId, nextQty);
+          if (saved?.cart_items_id) {
+            setCartItems((prev) =>
+              prev.map((item) =>
+                item.id === productId ? { ...item, cartItemId: saved.cart_items_id } : item
+              )
+            );
+          }
+        }
+      } catch {
+        // Keep local cart responsive
+      }
+    }
   };
 
-  const decrementQuantity = (productId) => {
+  const decrementQuantity = async (productId) => {
+    const existing = cartItems.find((item) => item.id === productId);
+    if (!existing) return;
+    const nextQty = existing.quantity - 1;
+
     setCartItems((prev) =>
       prev
         .map((item) =>
@@ -462,14 +646,44 @@ export function CustomerProvider({ children }) {
         )
         .filter((item) => item.quantity > 0)
     );
+
+    if (getAccessToken('customer') && existing.cartItemId) {
+      try {
+        if (nextQty <= 0) {
+          await deleteCartItemApi(existing.cartItemId);
+        } else {
+          await updateCartItemApi(existing.cartItemId, nextQty);
+        }
+      } catch {
+        // Keep local cart responsive
+      }
+    }
   };
 
-  const removeFromCart = (productId) => {
+  const removeFromCart = async (productId) => {
+    const existing = cartItems.find((item) => item.id === productId);
     setCartItems((prev) => prev.filter((item) => item.id !== productId));
+
+    if (getAccessToken('customer') && existing?.cartItemId) {
+      try {
+        await deleteCartItemApi(existing.cartItemId);
+      } catch {
+        // Keep local cart responsive
+      }
+    }
   };
 
-  const clearCart = () => {
+  const clearCart = async () => {
+    const snapshot = [...cartItems];
     setCartItems([]);
+
+    if (getAccessToken('customer')) {
+      await Promise.allSettled(
+        snapshot
+          .filter((item) => item.cartItemId)
+          .map((item) => deleteCartItemApi(item.cartItemId))
+      );
+    }
   };
 
   const getCartQuantity = (productId) => {
@@ -495,8 +709,82 @@ export function CustomerProvider({ children }) {
     );
   }, [shopGroups]);
 
-  const placeOrder = ({ address, paymentMethod, paymentSummary = '' }) => {
+  const validateCouponCode = async (code) => {
+    const clean = String(code || '').trim().toUpperCase();
+    if (!clean) {
+      return { ok: false, error: 'Enter a promo code.' };
+    }
+    if (getAccessToken('customer')) {
+      try {
+        const res = await validateOfferApi(clean, cartTotals.subtotal);
+        return { ok: true, offer: res?.offer, discountAmount: Number(res?.discountAmount || 0) };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Invalid or expired offer code.' };
+        }
+      }
+    }
+    if (clean === 'FRESH50') {
+      if (cartTotals.subtotal < 499) {
+        return { ok: false, error: 'Minimum order amount of ₹499 is required for this offer.' };
+      }
+      return { ok: true, offer: { code: 'FRESH50' }, discountAmount: 50 };
+    }
+    return { ok: false, error: 'Invalid or expired offer code.' };
+  };
+
+  const placeOrder = async ({
+    address,
+    addressId = '',
+    paymentMethod,
+    paymentDetails = {},
+    paymentSummary = '',
+    couponCode = '',
+  }) => {
     if (cartItems.length === 0) return null;
+
+    if (getAccessToken('customer')) {
+      try {
+        // Ensure cart items exist on backend before checkout if any lacked cartItemId
+        const unsynced = cartItems.filter((item) => !item.cartItemId);
+        if (unsynced.length > 0) {
+          await Promise.all(unsynced.map((item) => addCartItemApi(item.id, item.quantity || 1)));
+        }
+
+        const isRealUuid = addressId && !String(addressId).startsWith('addr-');
+        const res = await checkoutOrderApi({
+          addressId: isRealUuid ? addressId : null,
+          addressSnapshot: {
+            label: 'Home',
+            full_name: address.fullName,
+            phone: address.phone,
+            street: address.street,
+            city: address.city,
+            pincode: address.pincode,
+          },
+          paymentMethod,
+          paymentDetails,
+          couponCode,
+        });
+
+        const sharedBatch = `BATCH-${Date.now()}`;
+        const createdOrders = (res.orders || []).map((ord) => ({
+          ...ord,
+          batchId: sharedBatch,
+        }));
+        setOrders((prev) => [...createdOrders, ...prev]);
+        setCartItems([]);
+        return {
+          ok: true,
+          primaryOrder: createdOrders[0],
+          orders: createdOrders,
+        };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Unable to place order.' };
+        }
+      }
+    }
 
     const batchId = `BATCH-${Date.now()}`;
     const baseNumber = 1043 + orders.length;
@@ -527,12 +815,102 @@ export function CustomerProvider({ children }) {
     setOrders((prev) => [...createdOrders, ...prev]);
     setCartItems([]);
     return {
+      ok: true,
       primaryOrder: createdOrders[0],
       orders: createdOrders,
     };
   };
 
-  const getOrderById = (orderId) => orders.find((order) => order.id === orderId) || null;
+  const refreshOrders = useCallback(async (filters = {}) => {
+    if (!getAccessToken('customer')) return { ok: true, mode: 'mock' };
+    try {
+      const list = await listCustomerOrdersApi(filters);
+      setOrders(list);
+      return { ok: true, orders: list };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Could not load orders.' };
+    }
+  }, []);
+
+  const getOrderById = (orderId) =>
+    orders.find((order) => order.id === orderId || order.rawId === orderId) || null;
+
+  const fetchOrderDetail = useCallback(async (orderId) => {
+    if (!getAccessToken('customer') || !orderId) return null;
+    try {
+      const target = orders.find((o) => o.id === orderId || o.rawId === orderId);
+      const lookupId = target?.rawId || orderId;
+      if (String(lookupId).startsWith('ORD-')) return target || null;
+      const fresh = await getCustomerOrderDetailApi(lookupId);
+      if (fresh) {
+        setOrders((prev) => {
+          const exists = prev.some((o) => o.rawId === fresh.rawId || o.id === fresh.id);
+          return exists
+            ? prev.map((o) => (o.rawId === fresh.rawId || o.id === fresh.id ? fresh : o))
+            : [fresh, ...prev];
+        });
+      }
+      return fresh;
+    } catch {
+      return null;
+    }
+  }, [orders]);
+
+  const cancelOrder = async (orderId, reason = 'Cancelled by customer') => {
+    const target = getOrderById(orderId);
+    if (!target) return { ok: false, error: 'Order not found.' };
+
+    if (getAccessToken('customer') && target.rawId) {
+      try {
+        await cancelCustomerOrderApi(target.rawId, reason);
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not cancel order.' };
+        }
+      }
+    }
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === target.id || o.rawId === target.rawId
+          ? { ...o, status: 'cancelled', rejectionReason: reason }
+          : o
+      )
+    );
+    return { ok: true };
+  };
+
+  const fetchOrderInvoice = async (orderId) => {
+    const target = getOrderById(orderId);
+    if (getAccessToken('customer') && target?.rawId) {
+      try {
+        const invoice = await getOrderInvoiceApi(target.rawId);
+        return { ok: true, invoice };
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not load invoice.' };
+        }
+      }
+    }
+    if (!target) return { ok: false, error: 'Order not found.' };
+    return {
+      ok: true,
+      invoice: normalizeInvoiceFromApi({
+        invoiceNumber: target.invoiceNumber || `INV-${target.id}`,
+        orderCode: target.id,
+        orderDate: target.date,
+        shop: { name: target.shopName, gstNumber: '', address: '', phone: '' },
+        shippingAddress: target.address,
+        items: target.items,
+        subtotal: target.subtotal,
+        discountTotal: target.discount,
+        taxAmount: target.taxAmount || 0,
+        deliveryFee: target.deliveryFee,
+        totalAmount: target.total,
+        payment: { payment_method: target.paymentMethod },
+      }),
+    };
+  };
 
   const getBatchOrdersForOrder = (orderId) => {
     const target = getOrderById(orderId);
@@ -561,7 +939,7 @@ export function CustomerProvider({ children }) {
     );
   };
 
-  const requestOrderResolution = ({ orderId, type, reason, note = '' }) => {
+  const requestOrderResolution = async ({ orderId, type, reason, note = '' }) => {
     const target = getOrderById(orderId);
     if (!target || target.status !== 'delivered') {
       return { ok: false, error: 'Return or replacement can only be requested for delivered orders.' };
@@ -570,10 +948,24 @@ export function CustomerProvider({ children }) {
       return { ok: false, error: 'Please select a reason.' };
     }
 
+    if (getAccessToken('customer') && target.rawId) {
+      try {
+        await requestReturnOrReplacementApi(target.rawId, {
+          requestType: type,
+          reason: reason.trim(),
+          note: note.trim(),
+        });
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not submit request.' };
+        }
+      }
+    }
+
     const nextStatus = type === 'return' ? 'return_requested' : 'replace_requested';
     setOrders((prev) =>
       prev.map((order) =>
-        order.id === orderId
+        order.id === target.id || order.rawId === target.rawId
           ? {
               ...order,
               status: nextStatus,
@@ -590,7 +982,7 @@ export function CustomerProvider({ children }) {
     return { ok: true, status: nextStatus };
   };
 
-  const requestProductResolution = ({ orderId, productId, type, reason, note = '' }) => {
+  const requestProductResolution = async ({ orderId, productId, type, reason, note = '' }) => {
     const target = getOrderById(orderId);
     if (!target || !DELIVERED_EQUIVALENT_STATUSES.has(target.status)) {
       return { ok: false, error: 'Product return or replacement is only available after delivery.' };
@@ -599,10 +991,26 @@ export function CustomerProvider({ children }) {
       return { ok: false, error: 'Please select a reason.' };
     }
 
+    const matchedItem = target.items.find((i) => i.productId === productId || i.shopProductId === productId);
+    if (getAccessToken('customer') && target.rawId) {
+      try {
+        await requestReturnOrReplacementApi(target.rawId, {
+          orderItemId: matchedItem?.orderItemId || null,
+          requestType: type,
+          reason: reason.trim(),
+          note: note.trim(),
+        });
+      } catch (err) {
+        if (!err?.isNetworkUnavailable) {
+          return { ok: false, error: err?.message || 'Could not submit item request.' };
+        }
+      }
+    }
+
     const nextStatus = type === 'return' ? 'return_requested' : 'replace_requested';
     setOrders((prev) =>
       prev.map((order) => {
-        if (order.id !== orderId) return order;
+        if (order.id !== target.id && order.rawId !== target.rawId) return order;
         return {
           ...order,
           items: order.items.map((item) =>
@@ -656,7 +1064,10 @@ export function CustomerProvider({ children }) {
     const set = new Set();
     orders.forEach((order) => {
       if (DELIVERED_EQUIVALENT_STATUSES.has(order.status)) {
-        order.items.forEach((item) => set.add(item.productId));
+        order.items.forEach((item) => {
+          if (item.productId) set.add(item.productId);
+          if (item.masterProductId) set.add(item.masterProductId);
+        });
       }
     });
     return set;
@@ -664,22 +1075,59 @@ export function CustomerProvider({ children }) {
 
   const canRateProduct = (productId) => purchasedProductIds.has(productId);
 
-  const submitProductRating = ({ productId, rating, comment }) => {
+  const submitProductRating = async ({
+    productId,
+    masterProductId: explicitMasterId = '',
+    orderId: explicitOrderId = '',
+    rating,
+    comment,
+  }) => {
     if (!canRateProduct(productId)) {
       return { ok: false, error: 'You can only rate products from delivered orders.' };
+    }
+
+    if (getAccessToken('customer')) {
+      const deliveredOrder = orders.find(
+        (o) =>
+          (explicitOrderId ? o.rawId === explicitOrderId || o.id === explicitOrderId : true) &&
+          DELIVERED_EQUIVALENT_STATUSES.has(o.status) &&
+          o.items.some(
+            (i) => i.productId === productId || i.masterProductId === productId
+          )
+      );
+      const matchedItem = deliveredOrder?.items.find(
+        (i) => i.productId === productId || i.masterProductId === productId
+      );
+      const resolvedOrderId = deliveredOrder?.rawId || explicitOrderId;
+      const resolvedMasterId = explicitMasterId || matchedItem?.masterProductId;
+
+      if (resolvedOrderId && resolvedMasterId) {
+        try {
+          await ratePurchasedProductApi({
+            orderId: resolvedOrderId,
+            masterProductId: resolvedMasterId,
+            rating: Number(rating),
+            comment: (comment || '').trim(),
+          });
+        } catch (err) {
+          if (!err?.isNetworkUnavailable) {
+            return { ok: false, error: err?.message || 'Could not submit product rating.' };
+          }
+        }
+      }
     }
 
     const entry = {
       productId,
       rating: Number(rating),
-      comment: comment.trim(),
+      comment: (comment || '').trim(),
       date: new Date().toISOString().slice(0, 10),
-      author: customer.name,
+      author: customer.name || 'Verified Customer',
     };
 
     setRatings((prev) => {
       const filtered = prev.filter(
-        (r) => !(r.productId === productId && r.author === customer.name)
+        (r) => !(r.productId === productId && r.author === entry.author)
       );
       return [entry, ...filtered];
     });
@@ -695,13 +1143,22 @@ export function CustomerProvider({ children }) {
       (n) => n.type === 'out_of_stock' && n.productId === productId
     );
 
-  const requestOutOfStockNotify = (product) => {
+  const requestOutOfStockNotify = async (product, pincode = '') => {
     if (!product) return null;
     const existing = customerNotifications.find(
       (n) => n.type === 'out_of_stock' && n.productId === product.id
     );
     if (existing) {
       return existing;
+    }
+
+    if (getAccessToken('customer')) {
+      try {
+        await notifyOutOfStockApi(product.id, pincode || customer.defaultPincode || '411001');
+        await syncBackendNotifications();
+      } catch {
+        // Fallback to local notification card
+      }
     }
 
     const entry = {
@@ -764,8 +1221,13 @@ export function CustomerProvider({ children }) {
         getCartQuantity,
         cartTotals,
         orders,
+        validateCouponCode,
         placeOrder,
+        refreshOrders,
         getOrderById,
+        fetchOrderDetail,
+        cancelOrder,
+        fetchOrderInvoice,
         getBatchOrdersForOrder,
         advanceOrderStatus,
         requestOrderResolution,

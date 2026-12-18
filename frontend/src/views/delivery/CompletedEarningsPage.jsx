@@ -1,11 +1,15 @@
 'use client';
 
+import { useState } from 'react';
 import PageHeader from '../../components/common/PageHeader';
 import StatCard from '../../components/common/StatCard';
 import Card from '../../components/common/Card';
+import Input from '../../components/common/Input';
+import Button from '../../components/common/Button';
 import BarChart from '../../components/common/BarChart';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
+import Notification from '../../components/common/Notification';
 import { ChartIcon, CheckCircleIcon, PercentIcon, TruckIcon } from '../../components/common/Icons';
 import { useDelivery } from '../../context/DeliveryContext';
 
@@ -25,9 +29,47 @@ const EARNINGS_COLUMNS = [
 ];
 
 function CompletedEarningsPage() {
-  const { completedOrders, earningsSummary } = useDelivery();
+  const { completedOrders, earningsSummary, fetchDeliveryEarnings } = useDelivery();
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [filteredReport, setFilteredReport] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [dateError, setDateError] = useState('');
 
-  const chartData = completedOrders
+  const handleApplyFilter = async (event) => {
+    event.preventDefault();
+    if (fromDate && toDate && fromDate > toDate) {
+      setDateError('From Date cannot be later than To Date.');
+      return;
+    }
+    setDateError('');
+    setLoading(true);
+    try {
+      const res = await fetchDeliveryEarnings({ from: fromDate, to: toDate });
+      if (res?.ok && res.report) {
+        setFilteredReport(res.report);
+      } else if (res?.error) {
+        setDateError(res.error);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const displayedOrders = filteredReport ? filteredReport.deliveries : completedOrders;
+  const displayTotalEarnings = Number(
+    filteredReport ? filteredReport.totalEarnings : earningsSummary.totalEarnings || 0
+  );
+  const displayTips = Number(
+    filteredReport ? filteredReport.totalTips : earningsSummary.tipTotal || 0
+  );
+  const displayCompletedCount = Number(
+    filteredReport ? filteredReport.completedCount : earningsSummary.completedCount || 0
+  );
+  const displayAvg =
+    displayCompletedCount > 0 ? Number((displayTotalEarnings / displayCompletedCount).toFixed(2)) : 0;
+
+  const chartData = displayedOrders
     .slice(0, 6)
     .reverse()
     .map((order) => ({
@@ -43,11 +85,53 @@ function CompletedEarningsPage() {
         subtitle="Track simulated delivery payouts, distance incentives, and customer tips."
       />
 
+      <Card>
+        <form className="row-wrap" style={{ alignItems: 'flex-end' }} onSubmit={handleApplyFilter}>
+          <Input
+            id="dp-earnings-from"
+            label="From Date"
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+          />
+          <Input
+            id="dp-earnings-to"
+            label="To Date"
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+          />
+          <Button type="submit" disabled={loading}>
+            {loading ? 'Loading...' : 'Apply Filter'}
+          </Button>
+          {filteredReport && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setFromDate('');
+                setToDate('');
+                setFilteredReport(null);
+              }}
+            >
+              Reset
+            </Button>
+          )}
+        </form>
+        {dateError && (
+          <Notification
+            variant="warning"
+            message={dateError}
+            onDismiss={() => setDateError('')}
+          />
+        )}
+      </Card>
+
       <div className="grid grid-4">
         <StatCard
           label="Total Earnings"
-          value={`₹${earningsSummary.totalEarnings.toFixed(2)}`}
-          hint={`${earningsSummary.completedCount} completed deliveries`}
+          value={`₹${displayTotalEarnings.toFixed(2)}`}
+          hint={`${displayCompletedCount} completed deliveries`}
           icon={<ChartIcon size={16} />}
         />
         <StatCard
@@ -64,8 +148,8 @@ function CompletedEarningsPage() {
         />
         <StatCard
           label="Customer Tips"
-          value={`₹${earningsSummary.tipTotal.toFixed(2)}`}
-          hint={`Avg ₹${earningsSummary.avgPerDelivery} / order`}
+          value={`₹${displayTips.toFixed(2)}`}
+          hint={`Avg ₹${displayAvg} / order`}
           icon={<CheckCircleIcon size={16} />}
         />
       </div>
@@ -80,7 +164,7 @@ function CompletedEarningsPage() {
 
       <DataTable
         columns={EARNINGS_COLUMNS}
-        data={completedOrders}
+        data={displayedOrders}
         ariaLabel="Completed deliveries and earnings"
       />
     </div>

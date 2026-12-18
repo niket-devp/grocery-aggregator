@@ -251,7 +251,7 @@ function ProductsPage() {
                       onDecrement={(item) => decrementQuantity(item.id)}
                       isNotified={hasRequestedStockNotify(product.id)}
                       onNotify={(item) => {
-                        requestOutOfStockNotify(item);
+                        requestOutOfStockNotify(item, pincode);
                         setNotifyFeedback(
                           `${item.name} is out of stock. An out-of-stock alert has been added to your Notification Center.`
                         );

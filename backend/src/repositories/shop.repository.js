@@ -1,4 +1,4 @@
-import { unwrapSupabase } from '../utils/dbHelper.js';
+import { unwrapSupabase } from '../utils/dbHelper.js';// return data or throw error if any
 
 export async function listAllShops(supabase, statusFilter = '') {
   let query = supabase

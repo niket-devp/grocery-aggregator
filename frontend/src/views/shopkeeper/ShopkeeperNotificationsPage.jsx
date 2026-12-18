@@ -9,7 +9,8 @@ import NotificationTypeCard from '../../components/domain/NotificationTypeCard';
 import { useShopkeeperAccess } from '../../context/ShopAccessContext';
 import { useShopkeeper } from '../../context/ShopkeeperContext';
 
-function ShopkeeperNotificationsPage() {
+function 
+ShopkeeperNotificationsPage() {
   const shopAccess = useShopkeeperAccess();
   const {
     myProducts,

@@ -29,34 +29,42 @@ function DeliveryConfirmationPage() {
   const [proofNote, setProofNote] = useState('');
   const [codCollected, setCodCollected] = useState(false);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [completedInfo, setCompletedInfo] = useState(null);
 
   useEffect(() => {
     if (paramOrderId) {
       setSelectedId(paramOrderId);
+    } else if (!selectedId && assignedOrders[0]?.id) {
+      setSelectedId(assignedOrders[0].id);
     }
-  }, [paramOrderId]);
+  }, [paramOrderId, selectedId, assignedOrders]);
 
   const activeOrder = assignedOrders.find((o) => o.id === selectedId) || null;
 
-  const handleCompleteDelivery = (event) => {
+  const handleCompleteDelivery = async (event) => {
     event.preventDefault();
     if (!activeOrder) return;
 
-    const result = confirmOrderDelivery(activeOrder.id, {
-      proofNote: `${proofType}${proofNote ? ` — ${proofNote}` : ''}`,
-      codCollected: activeOrder.codAmount > 0 ? codCollected : true,
-    });
+    setSubmitting(true);
+    try {
+      const result = await confirmOrderDelivery(activeOrder.id, {
+        proofNote: `${proofType}${proofNote ? ` — ${proofNote}` : ''}`,
+        codCollected: activeOrder.codAmount > 0 ? codCollected : true,
+      });
 
-    if (!result.ok) {
-      setError(result.error);
-      return;
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
+      setError('');
+      setCompletedInfo(result.completedOrder);
+      setCodCollected(false);
+      setProofNote('');
+    } finally {
+      setSubmitting(false);
     }
-
-    setError('');
-    setCompletedInfo(result.completedOrder);
-    setCodCollected(false);
-    setProofNote('');
   };
 
   if (completedInfo) {
@@ -206,7 +214,9 @@ function DeliveryConfirmationPage() {
                   Mark Out for Delivery
                 </Button>
               )}
-              <Button type="submit">Confirm Delivery & Complete Order</Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? 'Completing...' : 'Confirm Delivery & Complete Order'}
+              </Button>
               <Link href={`/delivery/orders/${activeOrder.id}`}>
                 <Button variant="secondary">Order Details</Button>
               </Link>

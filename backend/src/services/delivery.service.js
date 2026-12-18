@@ -50,9 +50,13 @@ export async function getPartnerProfile(supabaseAdmin, userId) {
 export async function updatePartnerProfile(supabaseAdmin, userId, body) {
   const partner = await getPartnerOrThrow(supabaseAdmin, userId);
   const updates = {};
+  if (body.name !== undefined) updates.name = String(body.name).trim();
+  if (body.city !== undefined) updates.city = String(body.city).trim();
+  if (body.pincode !== undefined) updates.pincode = String(body.pincode).trim();
   if (body.availability !== undefined) updates.availability = body.availability;
   if (body.vehicleType !== undefined) updates.vehicle_type = body.vehicleType;
   if (body.vehicleNumber !== undefined) updates.vehicle_number = String(body.vehicleNumber).toUpperCase();
+  if (body.licenseNumber !== undefined) updates.license_number = String(body.licenseNumber).trim().toUpperCase();
   if (body.phone !== undefined) updates.phone = String(body.phone).replace(/\D/g, '').slice(-10);
   if (body.bankAccountLast4 !== undefined) updates.bank_account_last4 = body.bankAccountLast4;
   if (body.bankIfsc !== undefined) updates.bank_ifsc = body.bankIfsc;

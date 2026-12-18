@@ -16,6 +16,7 @@ import OrderStatusStepper from '../../components/domain/OrderStatusStepper';
 import { ProductArtwork } from '../../components/domain/ProductArtwork';
 import { fetchProductById } from '../../api/customerProductsApi';
 import { useCustomer } from '../../context/CustomerContext';
+import { usePincode } from '../../context/PincodeContext';
 
 function ProductDetailsPage() {
   const { productId } = useParams() || {};
@@ -31,11 +32,16 @@ function ProductDetailsPage() {
     hasRequestedStockNotify,
   } = useCustomer();
 
+  const { pincode } = usePincode();
+
   const [product, setProduct] = useState(null);
+  const [remoteRatings, setRemoteRatings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedStars, setSelectedStars] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+  const [submittingRating, setSubmittingRating] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [notifyFeedback, setNotifyFeedback] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,9 +49,20 @@ function ProductDetailsPage() {
     fetchProductById(productId, controller.signal)
       .then((res) => {
         setProduct(res?.product || null);
+        const mapped = Array.isArray(res?.ratings)
+          ? res.ratings.map((r) => ({
+              id: r.id,
+              author: r.users?.fullname || r.author || 'Verified Customer',
+              rating: Number(r.rating || 5),
+              comment: r.comment || '',
+              date: r.created_at ? String(r.created_at).slice(0, 10) : '',
+            }))
+          : [];
+        setRemoteRatings(mapped);
       })
       .catch(() => {
         setProduct(null);
+        setRemoteRatings([]);
       })
       .finally(() => {
         setLoading(false);
@@ -76,21 +93,36 @@ function ProductDetailsPage() {
   const isNotified = hasRequestedStockNotify(product.id);
   const stockStatus = isOutOfStock ? 'out_of_stock' : product.stock <= 5 ? 'low_stock' : 'in_stock';
   const stockLabel = isOutOfStock ? 'Out of stock' : product.stock <= 5 ? `Only ${product.stock} left` : 'In stock';
-  const eligibleToRate = canRateProduct(product.id);
-  const productReviews = getProductRatings(product.id);
+  const eligibleToRate = canRateProduct(product.id) || canRateProduct(product.masterProductId);
+  const localReviews = getProductRatings(product.id);
+  const productReviews = [
+    ...localReviews,
+    ...remoteRatings.filter(
+      (remote) =>
+        !localReviews.some(
+          (loc) => loc.author === remote.author && loc.comment === remote.comment && loc.rating === remote.rating
+        )
+    ),
+  ];
 
-  const handleRatingSubmit = (event) => {
+  const handleRatingSubmit = async (event) => {
     event.preventDefault();
-    const result = submitProductRating({
-      productId: product.id,
-      rating: selectedStars,
-      comment: reviewComment,
-    });
-    if (result.ok) {
-      setFeedback({ variant: 'success', text: 'Your product rating has been saved.' });
-      setReviewComment('');
-    } else {
-      setFeedback({ variant: 'warning', text: result.error });
+    setSubmittingRating(true);
+    try {
+      const result = await submitProductRating({
+        productId: product.id,
+        masterProductId: product.masterProductId,
+        rating: selectedStars,
+        comment: reviewComment,
+      });
+      if (result.ok) {
+        setFeedback({ variant: 'success', text: 'Your product rating has been saved.' });
+        setReviewComment('');
+      } else {
+        setFeedback({ variant: 'warning', text: result.error });
+      }
+    } finally {
+      setSubmittingRating(false);
     }
   };
 
@@ -146,27 +178,29 @@ function ProductDetailsPage() {
             </div>
 
             {isOutOfStock ? (
-              <div className="row-wrap">
-                <Button
-                  variant={isNotified ? 'secondary' : 'outline'}
-                  disabled={isNotified}
-                  onClick={() => {
-                    requestOutOfStockNotify(product);
-                    setFeedback({
-                      variant: 'info',
-                      text: `Out-of-stock alert for ${product.name} added to your Notification Center.`,
-                    });
-                  }}
-                >
-                  {isNotified ? 'Notified' : 'Notify Me'}
-                </Button>
-                {isNotified && (
-                  <Link href="/notifications">
-                    <Button variant="ghost" size="sm">
-                      View in Notification Center
-                    </Button>
-                  </Link>
-                )}
+              <div className="stack-sm">
+                <div className="row-wrap">
+                  <Button
+                    variant={isNotified ? 'secondary' : 'outline'}
+                    disabled={isNotified}
+                    onClick={async () => {
+                      await requestOutOfStockNotify(product, pincode);
+                      setNotifyFeedback(
+                        `Out-of-stock alert for ${product.name} added to your Notification Center.`
+                      );
+                    }}
+                  >
+                    {isNotified ? 'Notified' : 'Notify Me'}
+                  </Button>
+                  {isNotified && (
+                    <Link href="/notifications">
+                      <Button variant="ghost" size="sm">
+                        View in Notification Center
+                      </Button>
+                    </Link>
+                  )}
+                </div>
+                {notifyFeedback && <Notification variant="info" message={notifyFeedback} />}
               </div>
             ) : quantity > 0 ? (
               <div className="row-wrap">
@@ -229,7 +263,9 @@ function ProductDetailsPage() {
               {feedback && (
                 <Notification variant={feedback.variant} message={feedback.text} />
               )}
-              <Button type="submit">Submit Rating</Button>
+              <Button type="submit" disabled={submittingRating}>
+                {submittingRating ? 'Submitting...' : 'Submit Rating'}
+              </Button>
             </form>
           ) : (
             <Notification
