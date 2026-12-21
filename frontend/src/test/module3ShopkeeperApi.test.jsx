@@ -571,17 +571,9 @@ describe('Module 3: Shopkeeper Portal API Wiring', () => {
       ).toBe(true);
     });
 
-    await user.click(await screen.findByRole('button', { name: 'Confirm Pickup' }));
-    await waitFor(() => {
-      expect(
-        calls.some(
-          (c) =>
-            c.method === 'PATCH' &&
-            c.url.endsWith('/api/shopkeeper/orders/so-1/status') &&
-            c.body?.status === 'picked_up'
-        )
-      ).toBe(true);
-    });
+    // Shopkeeper cannot confirm pickup once packed; only delivery partner can
+    expect(screen.queryByRole('button', { name: 'Confirm Pickup' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Awaiting rider pickup')).toBeInTheDocument();
 
     // Receive Return
     await user.click(screen.getByRole('button', { name: 'Receive Return' }));

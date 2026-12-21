@@ -806,6 +806,9 @@ export function DeliveryProvider({ children }) {
         await respondDeliveryAssignmentApi(target.assignmentId || idOrAssignmentId, action);
       } catch (err) {
         if (!err?.isNetworkUnavailable) {
+          if (err?.status === 409) {
+            await syncDeliveryBackendData();
+          }
           return { ok: false, error: err?.message || 'Could not submit delivery request response.' };
         }
       }
@@ -822,7 +825,7 @@ export function DeliveryProvider({ children }) {
               {
                 ...target,
                 assignmentStatus: 'assigned',
-                status: target.status === 'pending_acceptance' ? 'accepted' : target.status,
+                status: target.status === 'pending_acceptance' ? 'packed' : target.status,
               },
               ...prev.assignedOrders,
             ]

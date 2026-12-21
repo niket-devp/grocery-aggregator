@@ -27,7 +27,7 @@ function AssignedOrdersPage() {
     updateAssignedOrderStatus,
   } = useDelivery();
   const [statusFilter, setStatusFilter] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState(null);
 
   const filteredOrders = useMemo(() => {
     if (!statusFilter) return assignedOrders;
@@ -42,20 +42,22 @@ function AssignedOrdersPage() {
   const handleRespond = async (order, action) => {
     const res = await respondToDeliveryRequest(order.assignmentId || order.id, action);
     if (res?.ok) {
-      setFeedback(
-        action === 'accept'
-          ? `Order ${order.id} accepted into your active queue.`
-          : `Order ${order.id} rejected.`
-      );
+      setFeedback({
+        variant: 'success',
+        text:
+          action === 'accept'
+            ? `Order ${order.id} accepted into your active queue.`
+            : `Order ${order.id} rejected.`,
+      });
     } else if (res?.error) {
-      setFeedback(res.error);
+      setFeedback({ variant: 'danger', text: res.error });
     }
   };
 
   const handleMarkOutForDelivery = (orderId) => {
     const res = updateAssignedOrderStatus(orderId, 'out_for_delivery');
     if (res.ok) {
-      setFeedback(`Order ${orderId} marked Out for Delivery.`);
+      setFeedback({ variant: 'success', text: `Order ${orderId} marked Out for Delivery.` });
     }
   };
 
@@ -67,7 +69,11 @@ function AssignedOrdersPage() {
       />
 
       {feedback && (
-        <Notification variant="success" message={feedback} onDismiss={() => setFeedback('')} />
+        <Notification
+          variant={feedback.variant}
+          message={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
       <Card>

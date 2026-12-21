@@ -3,7 +3,83 @@ import * as productRepo from '../repositories/product.repository.js';
 import * as orderRepo from '../repositories/order.repository.js';
 import * as deliveryRepo from '../repositories/delivery.repository.js';
 import * as financeRepo from '../repositories/finance.repository.js';
+import { DEFAULT_BASE_DELIVERY_PAYOUT } from '../constants/orders.js';
 import AppError from '../utils/AppError.js';
+
+const CLAIMED_ASSIGNMENT_STATUSES = new Set([
+  'assigned',
+  'picked_up',
+  'out_for_delivery',
+  'completed',
+]);
+
+const SHOPKEEPER_ALLOWED_STATUSES = ['preparing', 'ready_for_pickup', 'packed'];
+
+const SHOPKEEPER_LOCKED_ORDER_STATUSES = new Set([
+  'picked_up',
+  'out_for_delivery',
+  'delivered',
+  'cancelled',
+  'rejected',
+]);
+
+async function broadcastOrderToDeliveryPartners(supabaseAdmin, shop, shopOrder) {
+  const existingAssignments = await deliveryRepo.listAssignmentsForOrder(
+    supabaseAdmin,
+    shopOrder.order_id
+  );
+  const alreadyClaimed = (existingAssignments || []).some((a) =>
+    CLAIMED_ASSIGNMENT_STATUSES.has(a.assignment_status)
+  );
+  if (alreadyClaimed) {
+    return [];
+  }
+
+  const existingPartnerIds = new Set(
+    (existingAssignments || []).map((a) => a.delivery_partner_id)
+  );
+  const activePartners = await deliveryRepo.listActiveDeliveryPartners(supabaseAdmin);
+  const eligiblePartners = (activePartners || []).filter(
+    (partner) => !existingPartnerIds.has(partner.id)
+  );
+
+  if (eligiblePartners.length === 0) {
+    return [];
+  }
+
+  const assignmentPayloads = eligiblePartners.map((partner) => ({
+    order_id: shopOrder.order_id,
+    shop_order_id: shopOrder.id,
+    delivery_partner_id: partner.id,
+    assignment_status: 'pending_acceptance',
+    base_fee: DEFAULT_BASE_DELIVERY_PAYOUT,
+    total_payout: DEFAULT_BASE_DELIVERY_PAYOUT,
+  }));
+
+  const insertedAssignments = await deliveryRepo.insertDeliveryAssignments(
+    supabaseAdmin,
+    assignmentPayloads
+  );
+
+  const insertedPartnerIds = new Set(
+    (insertedAssignments || []).map((a) => a.delivery_partner_id)
+  );
+  const notificationPayloads = eligiblePartners
+    .filter((partner) => insertedPartnerIds.has(partner.id) && partner.user_id)
+    .map((partner) => ({
+      recipient_user_id: partner.user_id,
+      type: 'delivery_request',
+      title: `New Delivery Request — ${shop.shop_name}`,
+      message: `Order packed and ready for pickup at ${shop.address} (${shop.pincode}).`,
+      metadata: { order_id: shopOrder.order_id, shop_order_id: shopOrder.id },
+    }));
+
+  if (notificationPayloads.length > 0) {
+    await financeRepo.insertNotifications(supabaseAdmin, notificationPayloads);
+  }
+
+  return insertedAssignments || [];
+}
 
 async function getOwnedShopOrThrow(supabaseAdmin, userId) {
   const shop = await shopRepo.findShopByUserId(supabaseAdmin, userId);
@@ -200,27 +276,6 @@ export async function acceptOrder(supabaseAdmin, userId, shopOrderId) {
   }
 
   const accepted = await orderRepo.acceptShopOrderRpc(supabaseAdmin, shopOrderId);
-
-  // Auto-notify an available delivery partner in the shop's pincode zone
-  const rider = await deliveryRepo.findAvailablePartnerInZone(supabaseAdmin, shop.pincode);
-  if (rider) {
-    await deliveryRepo.insertDeliveryAssignment(supabaseAdmin, {
-      order_id: accepted.order_id,
-      shop_order_id: accepted.id,
-      delivery_partner_id: rider.id,
-      assignment_status: 'pending_acceptance',
-      base_fee: 35,
-      total_payout: 35,
-    });
-    await financeRepo.insertNotification(supabaseAdmin, {
-      recipient_user_id: rider.user_id,
-      type: 'delivery_request',
-      title: `New Delivery Request — ${shop.shop_name}`,
-      message: `Pickup ready soon at ${shop.address} (${shop.pincode}).`,
-      metadata: { order_id: accepted.order_id, shop_order_id: accepted.id },
-    });
-  }
-
   return accepted;
 }
 
@@ -242,19 +297,40 @@ export async function rejectOrder(supabaseAdmin, userId, shopOrderId, reason = '
 }
 
 export async function updateShopOrderStatus(supabaseAdmin, userId, shopOrderId, nextStatus) {
-  if (!['preparing', 'ready_for_pickup', 'packed', 'picked_up'].includes(nextStatus)) {
-    throw new AppError('Status must be preparing, ready_for_pickup, packed, or picked_up.', 400, 'INVALID_STATUS');
+  if (nextStatus === 'picked_up') {
+    throw new AppError(
+      'Shopkeepers cannot confirm pickup. Only the delivery partner can confirm pickup.',
+      403,
+      'PICKUP_CONFIRMATION_FORBIDDEN'
+    );
+  }
+  if (!SHOPKEEPER_ALLOWED_STATUSES.includes(nextStatus)) {
+    throw new AppError(
+      'Status must be preparing, ready_for_pickup, or packed.',
+      400,
+      'INVALID_STATUS'
+    );
   }
   const shop = await getOwnedShopOrThrow(supabaseAdmin, userId);
   const existing = await orderRepo.findShopOrderById(supabaseAdmin, shopOrderId);
   if (existing.shop_id !== shop.shop_id) {
     throw new AppError('Order does not belong to your shop.', 403, 'FORBIDDEN');
   }
-  if (nextStatus === 'picked_up') {
-    return orderRepo.releaseReservedStockOnPickup(supabaseAdmin, shopOrderId, 'picked_up');
+  if (SHOPKEEPER_LOCKED_ORDER_STATUSES.has(existing.status)) {
+    throw new AppError(
+      `Cannot change order status from ${existing.status} to ${nextStatus}.`,
+      422,
+      'INVALID_TRANSITION'
+    );
   }
+
   const updated = await orderRepo.updateShopOrderById(supabaseAdmin, shopOrderId, { status: nextStatus });
   await orderRepo.updateOrderById(supabaseAdmin, existing.order_id, { status: nextStatus });
+
+  if (nextStatus === 'packed' && existing.status !== 'packed') {
+    await broadcastOrderToDeliveryPartners(supabaseAdmin, shop, updated);
+  }
+
   return updated;
 }
 

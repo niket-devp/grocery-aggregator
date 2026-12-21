@@ -84,6 +84,11 @@ export async function insertNotification(supabase, payload) {
   return unwrapSupabase(await supabase.from('notifications').insert(payload).select().single());
 }
 
+export async function insertNotifications(supabase, payloads) {
+  if (!Array.isArray(payloads) || payloads.length === 0) return [];
+  return unwrapSupabase(await supabase.from('notifications').insert(payloads).select());
+}
+
 export async function listNotificationsForUser(supabase, userId, unreadOnly = false) {
   let query = supabase
     .from('notifications')

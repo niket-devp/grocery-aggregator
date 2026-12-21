@@ -5,6 +5,12 @@ import { PassThrough } from 'node:stream';
 import { createApp } from '../src/app.js';
 import { calculateTotalsFromLines } from '../src/services/customer.service.js';
 import { setShopkeeperStatus } from '../src/services/admin.service.js';
+import { acceptOrder, updateShopOrderStatus } from '../src/services/shopkeeper.service.js';
+import {
+  confirmDelivery,
+  confirmPickup,
+  respondToRequest,
+} from '../src/services/delivery.service.js';
 import {
   cancelCustomerOrderWithRestock,
   releaseReservedStockOnPickup,
@@ -530,4 +536,257 @@ test('releaseReservedStockOnPickup drops reserved_stock once on picked_up and ca
   assert.equal(cancelMock.state.shopOrder.status, 'cancelled');
   assert.equal(cancelMock.state.order.status, 'cancelled');
   assert.equal(cancelMock.state.assignment.assignment_status, 'cancelled');
+});
+
+test('packed orders broadcast to all active riders, shopkeeper cannot confirm pickup, and reserved_stock releases on delivery pickup', async () => {
+  const shopRow = {
+    shop_id: 'shop-1',
+    user_id: 'user-shop-1',
+    shop_name: 'Fresh Mart',
+    address: '12 Baner Road',
+    pincode: '411001',
+  };
+  const shopProduct = { shop_products_id: 'sp-1', stock: 10, reserved_stock: 0 };
+  const orderRow = {
+    id: 'order-1',
+    order_code: 'ORD-1001',
+    shop_id: 'shop-1',
+    status: 'placed',
+    total_amount: 300,
+    payments: [{ id: 'pay-1', payment_method: 'UPI' }],
+  };
+  const shopOrderRow = {
+    id: 'so-1',
+    order_id: 'order-1',
+    shop_id: 'shop-1',
+    status: 'placed',
+    stock_deducted: false,
+    reserved_released: false,
+  };
+  const orderItemRow = {
+    id: 'oi-1',
+    order_id: 'order-1',
+    shop_order_id: 'so-1',
+    shop_product_id: 'sp-1',
+    quantity: 3,
+    stock_deducted: false,
+  };
+  const deliveryPartners = [
+    {
+      id: 'dp-1',
+      user_id: 'user-dp-1',
+      name: 'Rider One',
+      phone: '9876500001',
+      city: 'Pune',
+      pincode: '411001',
+      status: 'active',
+      availability: 'available',
+      rating: 4.9,
+    },
+    {
+      id: 'dp-2',
+      user_id: 'user-dp-2',
+      name: 'Rider Two',
+      phone: '9876500002',
+      city: 'Pune',
+      pincode: '411007',
+      status: 'active',
+      availability: 'offline',
+      rating: 4.5,
+    },
+    {
+      id: 'dp-3',
+      user_id: 'user-dp-3',
+      name: 'Pending Rider',
+      phone: '9876500003',
+      city: 'Pune',
+      pincode: '411001',
+      status: 'pending',
+      availability: 'offline',
+      rating: 5.0,
+    },
+  ];
+  const assignments = [];
+  const notifications = [];
+
+  const mockSupabase = {
+    rpc: async (name) => {
+      if (name === 'accept_shop_order') {
+        shopProduct.stock -= orderItemRow.quantity;
+        shopProduct.reserved_stock += orderItemRow.quantity;
+        orderItemRow.stock_deducted = true;
+        shopOrderRow.status = 'accepted';
+        shopOrderRow.stock_deducted = true;
+        orderRow.status = 'accepted';
+        return { data: { ...shopOrderRow }, error: null };
+      }
+      return {
+        data: null,
+        error: { code: 'PGRST202', message: `Could not find the function ${name}` },
+      };
+    },
+    from(table) {
+      const filters = [];
+      let pendingUpdate = null;
+      let pendingInsert = null;
+      let pendingUpsert = null;
+
+      const matches = (row) =>
+        filters.every(({ op, col, val }) => (op === 'eq' ? row[col] === val : row[col] !== val));
+
+      const run = () => {
+        if (table === 'shops') return { data: { ...shopRow }, error: null };
+        if (table === 'shop_products') {
+          if (pendingUpdate) Object.assign(shopProduct, pendingUpdate);
+          return { data: [{ ...shopProduct }], single: { ...shopProduct }, error: null };
+        }
+        if (table === 'shop_orders') {
+          if (pendingUpdate) Object.assign(shopOrderRow, pendingUpdate);
+          return { data: [{ ...shopOrderRow }], single: { ...shopOrderRow }, error: null };
+        }
+        if (table === 'orders') {
+          if (pendingUpdate) Object.assign(orderRow, pendingUpdate);
+          return { data: [{ ...orderRow }], single: { ...orderRow }, error: null };
+        }
+        if (table === 'order_items') {
+          const rows = [orderItemRow].filter(matches);
+          return { data: rows.map((r) => ({ ...r })), error: null };
+        }
+        if (table === 'delivery_partners') {
+          const rows = deliveryPartners.filter(matches);
+          return { data: rows, single: rows[0] || null, error: null };
+        }
+        if (table === 'delivery_assignments') {
+          if (pendingUpsert) {
+            const inserted = [];
+            for (const item of pendingUpsert) {
+              const dup = assignments.find(
+                (a) =>
+                  a.order_id === item.order_id &&
+                  a.delivery_partner_id === item.delivery_partner_id
+              );
+              if (!dup) {
+                const row = { id: `asg-${assignments.length + 1}`, ...item };
+                assignments.push(row);
+                inserted.push(row);
+              }
+            }
+            return { data: inserted, error: null };
+          }
+          if (pendingUpdate) {
+            const matched = assignments.filter(matches);
+            matched.forEach((row) => Object.assign(row, pendingUpdate));
+            return { data: matched, single: matched[0] || null, error: null };
+          }
+          const rows = assignments.filter(matches).map((row) => ({
+            ...row,
+            orders: { ...orderRow },
+          }));
+          return { data: rows, single: rows[0] || null, error: null };
+        }
+        if (table === 'notifications') {
+          if (pendingInsert) {
+            const list = Array.isArray(pendingInsert) ? pendingInsert : [pendingInsert];
+            const inserted = list.map((item) => {
+              const row = { id: `notif-${notifications.length + 1}`, ...item };
+              notifications.push(row);
+              return row;
+            });
+            return { data: inserted, single: inserted[0] || null, error: null };
+          }
+          return { data: [...notifications], error: null };
+        }
+        return { data: null, error: null };
+      };
+
+      const chain = {
+        select: () => chain,
+        eq: (col, val) => {
+          filters.push({ op: 'eq', col, val });
+          return chain;
+        },
+        neq: (col, val) => {
+          filters.push({ op: 'neq', col, val });
+          return chain;
+        },
+        order: () => chain,
+        update: (vals) => {
+          pendingUpdate = vals;
+          return chain;
+        },
+        insert: (vals) => {
+          pendingInsert = vals;
+          return chain;
+        },
+        upsert: (vals) => {
+          pendingUpsert = vals;
+          return chain;
+        },
+        single: async () => {
+          const res = run();
+          return { data: res.single ?? (Array.isArray(res.data) ? res.data[0] : res.data), error: res.error };
+        },
+        maybeSingle: async () => {
+          const res = run();
+          return { data: res.single ?? (Array.isArray(res.data) ? res.data[0] || null : res.data), error: res.error };
+        },
+        then: (resolve, reject) => Promise.resolve(run()).then(resolve, reject),
+      };
+      return chain;
+    },
+  };
+
+  // 1. Accepting order reserves stock and does NOT broadcast to delivery partners yet
+  await acceptOrder(mockSupabase, 'user-shop-1', 'so-1');
+  assert.equal(shopProduct.stock, 7);
+  assert.equal(shopProduct.reserved_stock, 3);
+  assert.equal(assignments.length, 0);
+  assert.equal(notifications.length, 0);
+
+  // 2. Packing keeps reserved_stock intact and broadcasts to ALL active delivery partners (not pending)
+  await updateShopOrderStatus(mockSupabase, 'user-shop-1', 'so-1', 'packed');
+  assert.equal(shopProduct.stock, 7);
+  assert.equal(shopProduct.reserved_stock, 3);
+  assert.equal(assignments.length, 2);
+  assert.deepEqual(assignments.map((a) => a.delivery_partner_id), ['dp-1', 'dp-2']);
+  assert.ok(assignments.every((a) => a.assignment_status === 'pending_acceptance'));
+  assert.equal(notifications.length, 2);
+  assert.deepEqual(notifications.map((n) => n.recipient_user_id), ['user-dp-1', 'user-dp-2']);
+
+  // 3. Shopkeeper CANNOT confirm pickup
+  await assert.rejects(
+    () => updateShopOrderStatus(mockSupabase, 'user-shop-1', 'so-1', 'picked_up'),
+    (err) => err.statusCode === 403 && err.code === 'PICKUP_CONFIRMATION_FORBIDDEN'
+  );
+
+  // 4. First delivery partner accepts; other pending assignment is cancelled
+  const claimed = await respondToRequest(mockSupabase, 'user-dp-1', 'asg-1', 'accept');
+  assert.equal(claimed.assignment_status, 'assigned');
+  assert.equal(assignments[0].assignment_status, 'assigned');
+  assert.equal(assignments[1].assignment_status, 'cancelled');
+
+  // 5. Second delivery partner cannot accept once claimed
+  await assert.rejects(
+    () => respondToRequest(mockSupabase, 'user-dp-2', 'asg-2', 'accept'),
+    (err) => err.statusCode === 409
+  );
+
+  // 6. Delivery partner confirms pickup -> releases reserved_stock once & syncs orders + shop_orders
+  await confirmPickup(mockSupabase, 'user-dp-1', 'asg-1', 'Sealed bag');
+  assert.equal(shopProduct.stock, 7);
+  assert.equal(shopProduct.reserved_stock, 0);
+  assert.equal(shopOrderRow.reserved_released, true);
+  assert.equal(orderRow.status, 'out_for_delivery');
+  assert.equal(shopOrderRow.status, 'out_for_delivery');
+
+  // 7. Shopkeeper cannot move order back to packed after pickup
+  await assert.rejects(
+    () => updateShopOrderStatus(mockSupabase, 'user-shop-1', 'so-1', 'packed'),
+    (err) => err.statusCode === 422 && err.code === 'INVALID_TRANSITION'
+  );
+
+  // 8. Delivery partner confirms delivery -> syncs both orders and shop_orders
+  await confirmDelivery(mockSupabase, 'user-dp-1', 'asg-1', { deliveryProofNote: 'Handed over' });
+  assert.equal(orderRow.status, 'delivered');
+  assert.equal(shopOrderRow.status, 'delivered');
 });

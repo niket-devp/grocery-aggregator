@@ -620,41 +620,6 @@ export function ShopkeeperProvider({ children }) {
     return { ok: true };
   };
 
-  const markOrderPickedUp = async (orderId) => {
-    const order = orders.find((o) => o.id === orderId || o.rawId === orderId);
-    if (!order || order.status !== 'packed') {
-      return { ok: false, error: 'Only packed orders can be handed over for pickup.' };
-    }
-
-    if (getAccessToken('shopkeeper')) {
-      try {
-        await updateShopOrderStatusApi(order.rawId || order.id, 'picked_up');
-      } catch (err) {
-        if (!err?.isNetworkUnavailable) {
-          return { ok: false, error: err?.message || 'Could not confirm pickup.' };
-        }
-      }
-    }
-
-    setMyProducts((prev) =>
-      prev.map((storeItem) => {
-        const pickedQty = order.items
-          .filter((item) => item.productId === storeItem.id)
-          .reduce((sum, item) => sum + item.quantity, 0);
-        if (pickedQty <= 0) return storeItem;
-        return {
-          ...storeItem,
-          reservedStock: Math.max(0, (storeItem.reservedStock || 0) - pickedQty),
-        };
-      })
-    );
-
-    setOrders((prev) =>
-      prev.map((o) => (o.id === order.id ? { ...o, status: 'picked_up' } : o))
-    );
-    return { ok: true };
-  };
-
   const receiveReturnedOrder = async (returnId) => {
     if (getAccessToken('shopkeeper')) {
       try {
@@ -740,7 +705,6 @@ export function ShopkeeperProvider({ children }) {
         acceptOrder,
         rejectOrder,
         packOrder,
-        markOrderPickedUp,
         receiveReturnedOrder,
         shopNotifications,
         markBackendNotificationRead,

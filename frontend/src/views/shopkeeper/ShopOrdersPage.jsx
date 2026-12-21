@@ -28,7 +28,6 @@ function ShopOrdersPage() {
     acceptOrder,
     rejectOrder,
     packOrder,
-    markOrderPickedUp,
     receiveReturnedOrder,
   } = useShopkeeper();
 
@@ -108,7 +107,10 @@ function ShopOrdersPage() {
                 const res = await packOrder(row.id);
                 setFeedback(
                   res.ok
-                    ? { variant: 'info', text: `Marked ${row.id} as packed.` }
+                    ? {
+                        variant: 'info',
+                        text: `Marked ${row.id} as packed and notified all delivery partners.`,
+                      }
                     : { variant: 'danger', text: res.error }
                 );
               }}
@@ -117,20 +119,9 @@ function ShopOrdersPage() {
             </Button>
           )}
           {row.status === 'packed' && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={async () => {
-                const res = await markOrderPickedUp(row.id);
-                setFeedback(
-                  res.ok
-                    ? { variant: 'success', text: `${row.id} handed over for pickup.` }
-                    : { variant: 'danger', text: res.error }
-                );
-              }}
-            >
-              Confirm Pickup
-            </Button>
+            <span className="text-muted" style={{ fontSize: '0.85rem' }}>
+              Awaiting rider pickup
+            </span>
           )}
         </div>
       ),

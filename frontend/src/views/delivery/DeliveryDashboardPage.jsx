@@ -24,7 +24,7 @@ function DeliveryDashboardPage() {
     respondToDeliveryRequest,
     earningsSummary,
   } = useDelivery();
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState(null);
 
   const readyPickupCount = assignedOrders.filter((o) =>
     PICKUP_READY_STATUSES.has(o.status)
@@ -38,18 +38,25 @@ function DeliveryDashboardPage() {
     const nextAvail = isAvailable ? 'offline' : 'available';
     const res = await updatePartnerProfile({ availability: nextAvail });
     if (res?.ok !== false) {
-      setFeedback(`Availability updated to ${nextAvail === 'available' ? 'Available' : 'Offline'}.`);
+      setFeedback({
+        variant: 'info',
+        text: `Availability updated to ${nextAvail === 'available' ? 'Available' : 'Offline'}.`,
+      });
     }
   };
 
   const handleRespond = async (order, action) => {
     const res = await respondToDeliveryRequest(order.assignmentId || order.id, action);
     if (res?.ok) {
-      setFeedback(
-        action === 'accept'
-          ? `Accepted delivery request ${order.id}.`
-          : `Declined delivery request ${order.id}.`
-      );
+      setFeedback({
+        variant: 'success',
+        text:
+          action === 'accept'
+            ? `Accepted delivery request ${order.id}.`
+            : `Declined delivery request ${order.id}.`,
+      });
+    } else if (res?.error) {
+      setFeedback({ variant: 'danger', text: res.error });
     }
   };
 
@@ -102,7 +109,11 @@ function DeliveryDashboardPage() {
       </div>
 
       {feedback && (
-        <Notification variant="info" message={feedback} onDismiss={() => setFeedback('')} />
+        <Notification
+          variant={feedback.variant}
+          message={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
       {pendingRequests.length > 0 && (

@@ -31,6 +31,16 @@ export async function findAvailablePartnerInZone(supabase, pincode) {
   return data || null;
 }
 
+export async function listActiveDeliveryPartners(supabase) {
+  return unwrapSupabase(
+    await supabase
+      .from('delivery_partners')
+      .select('id, user_id, name, phone, city, pincode, status, availability')
+      .eq('status', 'active')
+      .order('rating', { ascending: false })
+  );
+}
+
 export async function insertDeliveryPartner(supabase, payload) {
   return unwrapSupabase(
     await supabase
@@ -60,6 +70,53 @@ export async function deleteDeliveryPartnerById(supabase, partnerId) {
 export async function insertDeliveryAssignment(supabase, payload) {
   return unwrapSupabase(
     await supabase.from('delivery_assignments').insert(payload).select().single()
+  );
+}
+
+export async function insertDeliveryAssignments(supabase, payloads) {
+  if (!Array.isArray(payloads) || payloads.length === 0) return [];
+  return unwrapSupabase(
+    await supabase
+      .from('delivery_assignments')
+      .upsert(payloads, { onConflict: 'order_id,delivery_partner_id', ignoreDuplicates: true })
+      .select()
+  );
+}
+
+export async function listAssignmentsForOrder(supabase, orderId) {
+  return unwrapSupabase(
+    await supabase
+      .from('delivery_assignments')
+      .select('*')
+      .eq('order_id', orderId)
+  );
+}
+
+export async function claimAssignment(supabase, assignmentId, partnerId) {
+  const { data, error } = await supabase
+    .from('delivery_assignments')
+    .update({ assignment_status: 'assigned' })
+    .eq('id', assignmentId)
+    .eq('delivery_partner_id', partnerId)
+    .eq('assignment_status', 'pending_acceptance')
+    .select()
+    .maybeSingle();
+
+  if (error) {
+    unwrapSupabase({ data, error });
+  }
+  return data || null;
+}
+
+export async function cancelOtherPendingAssignments(supabase, orderId, acceptedAssignmentId) {
+  return unwrapSupabase(
+    await supabase
+      .from('delivery_assignments')
+      .update({ assignment_status: 'cancelled' })
+      .eq('order_id', orderId)
+      .neq('id', acceptedAssignmentId)
+      .eq('assignment_status', 'pending_acceptance')
+      .select('id')
   );
 }
 

@@ -81,12 +81,60 @@ export async function listAssignments(supabaseAdmin, userId, statusFilter = '') 
   return rows;
 }
 
+const CLAIMED_ASSIGNMENT_STATUSES = new Set([
+  'assigned',
+  'picked_up',
+  'out_for_delivery',
+  'completed',
+]);
+
 export async function respondToRequest(supabaseAdmin, userId, assignmentId, action) {
   const partner = await getPartnerOrThrow(supabaseAdmin, userId);
-  await deliveryRepo.findAssignmentById(supabaseAdmin, assignmentId, partner.id);
-  const nextStatus = action === 'accept' ? 'assigned' : 'rejected';
+  const assignment = await deliveryRepo.findAssignmentById(supabaseAdmin, assignmentId, partner.id);
+
+  if (assignment.assignment_status !== 'pending_acceptance') {
+    throw new AppError(
+      'This delivery request is no longer pending acceptance.',
+      409,
+      'ASSIGNMENT_NOT_PENDING'
+    );
+  }
+
+  if (action === 'accept') {
+    const orderAssignments = await deliveryRepo.listAssignmentsForOrder(
+      supabaseAdmin,
+      assignment.order_id
+    );
+    const alreadyClaimed = (orderAssignments || []).some(
+      (a) => a.id !== assignment.id && CLAIMED_ASSIGNMENT_STATUSES.has(a.assignment_status)
+    );
+    if (alreadyClaimed) {
+      throw new AppError(
+        'This order has already been accepted by another delivery partner.',
+        409,
+        'ORDER_ALREADY_CLAIMED'
+      );
+    }
+
+    const claimed = await deliveryRepo.claimAssignment(supabaseAdmin, assignmentId, partner.id);
+    if (!claimed) {
+      throw new AppError(
+        'This delivery request is no longer available.',
+        409,
+        'ASSIGNMENT_NOT_PENDING'
+      );
+    }
+
+    await deliveryRepo.cancelOtherPendingAssignments(
+      supabaseAdmin,
+      assignment.order_id,
+      assignmentId
+    );
+    return claimed;
+  }
+
   return deliveryRepo.updateAssignmentById(supabaseAdmin, assignmentId, {
-    assignment_status: nextStatus,
+    assignment_status: 'rejected',
   });
 }
 
@@ -142,6 +190,16 @@ export async function confirmDelivery(supabaseAdmin, userId, assignmentId, body 
   });
 
   await orderRepo.updateOrderById(supabaseAdmin, assignment.order_id, { status: 'delivered' });
+  if (assignment.shop_order_id) {
+    await orderRepo.updateShopOrderById(supabaseAdmin, assignment.shop_order_id, {
+      status: 'delivered',
+    });
+  } else {
+    const shopOrders = await orderRepo.findShopOrdersByOrderId(supabaseAdmin, assignment.order_id);
+    for (const so of shopOrders || []) {
+      await orderRepo.updateShopOrderById(supabaseAdmin, so.id, { status: 'delivered' });
+    }
+  }
 
   if (isCod && payment?.id) {
     await supabaseAdmin

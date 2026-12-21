@@ -10,7 +10,7 @@ import EmptyState from '../../components/common/EmptyState';
 import { useShopkeeper } from '../../context/ShopkeeperContext';
 
 function OrderPackingPage() {
-  const { orders, packOrder, markOrderPickedUp } = useShopkeeper();
+  const { orders, packOrder } = useShopkeeper();
   const [feedback, setFeedback] = useState(null);
 
   const packingQueue = orders.filter(
@@ -21,7 +21,7 @@ function OrderPackingPage() {
     <div className="stack-lg">
       <PageHeader
         title="Order Packing"
-        subtitle="Pack accepted orders item-by-item and hand them over to the delivery partner."
+        subtitle="Pack accepted orders item-by-item to automatically notify all delivery partners for pickup."
       />
 
       {feedback && (
@@ -71,7 +71,7 @@ function OrderPackingPage() {
                         res.ok
                           ? {
                               variant: 'success',
-                              text: `Order ${order.id} packed and ready for delivery pickup.`,
+                              text: `Order ${order.id} packed and sent to all delivery partners for pickup.`,
                             }
                           : { variant: 'danger', text: res.error }
                       );
@@ -80,23 +80,9 @@ function OrderPackingPage() {
                     Mark as Packed
                   </Button>
                 ) : (
-                  <Button
-                    fullWidth
-                    variant="outline"
-                    onClick={async () => {
-                      const res = await markOrderPickedUp(order.id);
-                      setFeedback(
-                        res.ok
-                          ? {
-                              variant: 'info',
-                              text: `Order ${order.id} handed over to rider (Picked Up).`,
-                            }
-                          : { variant: 'danger', text: res.error }
-                      );
-                    }}
-                  >
-                    Mark Picked Up
-                  </Button>
+                  <p className="text-muted" style={{ margin: 0, textAlign: 'center' }}>
+                    Packed and sent to delivery partners. Pickup must be confirmed by the delivery partner.
+                  </p>
                 )}
               </div>
             </Card>
