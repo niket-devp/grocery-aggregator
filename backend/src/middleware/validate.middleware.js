@@ -10,3 +10,4 @@ export function validateRequest(validatorFn, target = 'body') {
     return next();
   };
 }
+

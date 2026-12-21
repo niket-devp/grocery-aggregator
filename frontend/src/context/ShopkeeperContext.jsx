@@ -614,19 +614,6 @@ export function ShopkeeperProvider({ children }) {
       }
     }
 
-    setMyProducts((prev) =>
-      prev.map((storeItem) => {
-        const packedQty = order.items
-          .filter((item) => item.productId === storeItem.id)
-          .reduce((sum, item) => sum + item.quantity, 0);
-        if (packedQty <= 0) return storeItem;
-        return {
-          ...storeItem,
-          reservedStock: Math.max(0, (storeItem.reservedStock || 0) - packedQty),
-        };
-      })
-    );
-
     setOrders((prev) =>
       prev.map((o) => (o.id === order.id ? { ...o, status: 'packed' } : o))
     );
@@ -648,6 +635,19 @@ export function ShopkeeperProvider({ children }) {
         }
       }
     }
+
+    setMyProducts((prev) =>
+      prev.map((storeItem) => {
+        const pickedQty = order.items
+          .filter((item) => item.productId === storeItem.id)
+          .reduce((sum, item) => sum + item.quantity, 0);
+        if (pickedQty <= 0) return storeItem;
+        return {
+          ...storeItem,
+          reservedStock: Math.max(0, (storeItem.reservedStock || 0) - pickedQty),
+        };
+      })
+    );
 
     setOrders((prev) =>
       prev.map((o) => (o.id === order.id ? { ...o, status: 'picked_up' } : o))

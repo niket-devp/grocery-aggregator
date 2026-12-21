@@ -5,6 +5,10 @@ import { PassThrough } from 'node:stream';
 import { createApp } from '../src/app.js';
 import { calculateTotalsFromLines } from '../src/services/customer.service.js';
 import { setShopkeeperStatus } from '../src/services/admin.service.js';
+import {
+  cancelCustomerOrderWithRestock,
+  releaseReservedStockOnPickup,
+} from '../src/repositories/order.repository.js';
 import { deleteNotification } from '../src/repositories/finance.repository.js';
 import { validateChangePassword, validateLogin, validateSignup } from '../src/validators/auth.validator.js';
 import {
@@ -404,4 +408,126 @@ test('setShopkeeperStatus overrides existing requested user without creating a n
   assert.equal(notifications[1].type, 'shop_status_update');
   assert.equal(notifications[1].metadata.status, 'inactive');
   assert.equal(notifications[1].metadata.previous_status, 'active');
+});
+
+test('releaseReservedStockOnPickup drops reserved_stock once on picked_up and cancelCustomerOrderWithRestock moves reserved back to stock', async () => {
+  function createInventoryMock() {
+    const state = {
+      shopProduct: { shop_products_id: 'sp-1', stock: 8, reserved_stock: 2 },
+      order: { id: 'ord-1', customer_id: 'cust-1', status: 'accepted' },
+      shopOrder: {
+        id: 'so-1',
+        order_id: 'ord-1',
+        shop_id: 'shop-1',
+        status: 'packed',
+        stock_deducted: true,
+        reserved_released: false,
+      },
+      orderItem: {
+        id: 'oi-1',
+        order_id: 'ord-1',
+        shop_order_id: 'so-1',
+        shop_product_id: 'sp-1',
+        quantity: 2,
+        stock_deducted: true,
+      },
+      assignment: {
+        id: 'da-1',
+        order_id: 'ord-1',
+        assignment_status: 'assigned',
+      },
+    };
+
+    const supabase = {
+      rpc: async (fnName) => ({
+        data: null,
+        error: { code: 'PGRST202', message: `Could not find the function ${fnName}` },
+      }),
+      from(table) {
+        let pendingUpdate = null;
+        let isMany = false;
+        const exec = async () => {
+          if (table === 'shop_orders') {
+            if (pendingUpdate) {
+              Object.assign(state.shopOrder, pendingUpdate);
+              return { data: isMany ? [{ ...state.shopOrder }] : { ...state.shopOrder }, error: null };
+            }
+            return { data: isMany ? [{ ...state.shopOrder }] : { ...state.shopOrder }, error: null };
+          }
+          if (table === 'orders') {
+            if (pendingUpdate) Object.assign(state.order, pendingUpdate);
+            return {
+              data: {
+                ...state.order,
+                shop_orders: [{ ...state.shopOrder }],
+                order_items: [{ ...state.orderItem }],
+              },
+              error: null,
+            };
+          }
+          if (table === 'order_items') {
+            if (pendingUpdate) {
+              Object.assign(state.orderItem, pendingUpdate);
+              return { data: { ...state.orderItem }, error: null };
+            }
+            return { data: [{ ...state.orderItem }], error: null };
+          }
+          if (table === 'shop_products') {
+            if (pendingUpdate) Object.assign(state.shopProduct, pendingUpdate);
+            return { data: { ...state.shopProduct }, error: null };
+          }
+          if (table === 'delivery_assignments') {
+            if (pendingUpdate) Object.assign(state.assignment, pendingUpdate);
+            return { data: [{ ...state.assignment }], error: null };
+          }
+          return { data: null, error: null };
+        };
+
+        const chain = {
+          select: (_cols) => {
+            isMany = table === 'order_items' || table === 'delivery_assignments';
+            return chain;
+          },
+          eq: () => chain,
+          in: () => chain,
+          update: (vals) => {
+            pendingUpdate = vals;
+            return chain;
+          },
+          single: () => {
+            isMany = false;
+            return exec();
+          },
+          then: (resolve, reject) => exec().then(resolve, reject),
+        };
+        return chain;
+      },
+    };
+    return { state, supabase };
+  }
+
+  // Scenario A: Pickup removes stock from reserved_stock without returning it to permanent stock,
+  // and subsequent out_for_delivery transition is idempotent.
+  const pickupMock = createInventoryMock();
+  await releaseReservedStockOnPickup(pickupMock.supabase, 'so-1', 'picked_up');
+  assert.equal(pickupMock.state.shopProduct.stock, 8);
+  assert.equal(pickupMock.state.shopProduct.reserved_stock, 0);
+  assert.equal(pickupMock.state.shopOrder.status, 'picked_up');
+  assert.equal(pickupMock.state.shopOrder.reserved_released, true);
+
+  await releaseReservedStockOnPickup(pickupMock.supabase, 'so-1', 'out_for_delivery');
+  assert.equal(pickupMock.state.shopProduct.stock, 8);
+  assert.equal(pickupMock.state.shopProduct.reserved_stock, 0);
+
+  // Scenario B: Customer cancels accepted order -> reserved_stock moves back to permanent stock.
+  const cancelMock = createInventoryMock();
+  cancelMock.state.shopOrder.status = 'accepted';
+  cancelMock.state.order.status = 'accepted';
+  await cancelCustomerOrderWithRestock(cancelMock.supabase, 'ord-1', 'cust-1', 'Changed mind');
+  assert.equal(cancelMock.state.shopProduct.stock, 10);
+  assert.equal(cancelMock.state.shopProduct.reserved_stock, 0);
+  assert.equal(cancelMock.state.orderItem.stock_deducted, false);
+  assert.equal(cancelMock.state.shopOrder.status, 'cancelled');
+  assert.equal(cancelMock.state.order.status, 'cancelled');
+  assert.equal(cancelMock.state.assignment.assignment_status, 'cancelled');
 });

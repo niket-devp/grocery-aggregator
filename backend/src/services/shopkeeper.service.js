@@ -250,6 +250,9 @@ export async function updateShopOrderStatus(supabaseAdmin, userId, shopOrderId, 
   if (existing.shop_id !== shop.shop_id) {
     throw new AppError('Order does not belong to your shop.', 403, 'FORBIDDEN');
   }
+  if (nextStatus === 'picked_up') {
+    return orderRepo.releaseReservedStockOnPickup(supabaseAdmin, shopOrderId, 'picked_up');
+  }
   const updated = await orderRepo.updateShopOrderById(supabaseAdmin, shopOrderId, { status: nextStatus });
   await orderRepo.updateOrderById(supabaseAdmin, existing.order_id, { status: nextStatus });
   return updated;

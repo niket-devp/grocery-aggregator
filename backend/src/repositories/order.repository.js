@@ -84,6 +84,143 @@ export async function acceptShopOrderRpc(supabase, shopOrderId) {
   );
 }
 
+function isMissingRpcError(err) {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '').toLowerCase();
+  return code === 'PGRST202' || code === '42883' || msg.includes('could not find the function') || msg.includes('does not exist');
+}
+
+export async function findShopOrdersByOrderId(supabase, orderId) {
+  return unwrapSupabase(await supabase.from('shop_orders').select('*').eq('order_id', orderId));
+}
+
+export async function releaseReservedStockOnPickup(supabase, shopOrderId, nextStatus = 'picked_up') {
+  if (typeof supabase.rpc === 'function') {
+    const { data, error } = await supabase.rpc('release_reserved_stock_on_pickup', {
+      p_shop_order_id: shopOrderId,
+      p_next_status: nextStatus,
+    });
+    if (!error) return data;
+    if (!isMissingRpcError(error)) {
+      throw Object.assign(new Error(error.message), { code: error.code });
+    }
+  }
+
+  const shopOrder = await findShopOrderById(supabase, shopOrderId);
+  const alreadyReleased =
+    Boolean(shopOrder.reserved_released) ||
+    ['picked_up', 'out_for_delivery', 'delivered'].includes(shopOrder.status);
+
+  if (shopOrder.stock_deducted && !alreadyReleased) {
+    const items = unwrapSupabase(
+      await supabase
+        .from('order_items')
+        .select('id, shop_product_id, shop_order_id, quantity, stock_deducted')
+        .eq('order_id', shopOrder.order_id)
+        .eq('stock_deducted', true)
+    );
+    const matchingItems = items.filter(
+      (item) => !item.shop_order_id || item.shop_order_id === shopOrderId
+    );
+    for (const item of matchingItems) {
+      if (!item.shop_product_id || !item.quantity) continue;
+      const product = unwrapSupabase(
+        await supabase
+          .from('shop_products')
+          .select('shop_products_id, reserved_stock')
+          .eq('shop_products_id', item.shop_product_id)
+          .single()
+      );
+      const nextReserved = Math.max(0, Number(product.reserved_stock || 0) - Number(item.quantity));
+      unwrapSupabase(
+        await supabase
+          .from('shop_products')
+          .update({ reserved_stock: nextReserved })
+          .eq('shop_products_id', item.shop_product_id)
+      );
+    }
+  }
+
+  const updatedShopOrder = await updateShopOrderById(supabase, shopOrderId, {
+    status: nextStatus,
+    ...(shopOrder.reserved_released !== undefined && shopOrder.stock_deducted
+      ? { reserved_released: true }
+      : {}),
+  });
+  await updateOrderById(supabase, shopOrder.order_id, { status: nextStatus });
+  return updatedShopOrder;
+}
+
+export async function cancelCustomerOrderWithRestock(
+  supabase,
+  orderId,
+  customerId,
+  reason = 'Cancelled by customer'
+) {
+  if (typeof supabase.rpc === 'function') {
+    const { data, error } = await supabase.rpc('cancel_customer_order', {
+      p_order_id: orderId,
+      p_customer_id: customerId,
+      p_reason: reason,
+    });
+    if (!error) return data;
+    if (!isMissingRpcError(error)) {
+      throw Object.assign(new Error(error.message), { code: error.code });
+    }
+  }
+
+  const order = await findOrderById(supabase, orderId);
+  const items = Array.isArray(order.order_items) ? order.order_items : [];
+  const shopOrders = Array.isArray(order.shop_orders) ? order.shop_orders : [];
+  const releasedShopOrderIds = new Set(
+    shopOrders.filter((so) => so.reserved_released).map((so) => so.id)
+  );
+
+  for (const item of items) {
+    if (!item.stock_deducted || !item.shop_product_id || !item.quantity) continue;
+    if (item.shop_order_id && releasedShopOrderIds.has(item.shop_order_id)) continue;
+
+    const product = unwrapSupabase(
+      await supabase
+        .from('shop_products')
+        .select('shop_products_id, stock, reserved_stock')
+        .eq('shop_products_id', item.shop_product_id)
+        .single()
+    );
+    const nextStock = Number(product.stock || 0) + Number(item.quantity);
+    const nextReserved = Math.max(0, Number(product.reserved_stock || 0) - Number(item.quantity));
+
+    unwrapSupabase(
+      await supabase
+        .from('shop_products')
+        .update({ stock: nextStock, reserved_stock: nextReserved })
+        .eq('shop_products_id', item.shop_product_id)
+    );
+    unwrapSupabase(
+      await supabase
+        .from('order_items')
+        .update({ stock_deducted: false })
+        .eq('id', item.id)
+    );
+  }
+
+  await supabase
+    .from('shop_orders')
+    .update({ status: 'cancelled', stock_deducted: false })
+    .eq('order_id', orderId);
+
+  await supabase
+    .from('delivery_assignments')
+    .update({ assignment_status: 'cancelled' })
+    .eq('order_id', orderId)
+    .in('assignment_status', ['pending_acceptance', 'assigned']);
+
+  return updateOrderById(supabase, orderId, {
+    status: 'cancelled',
+    rejection_reason: reason,
+  });
+}
+
 export async function insertReturnReplacement(supabase, payload) {
   return unwrapSupabase(
     await supabase.from('returns_replacements').insert(payload).select().single()

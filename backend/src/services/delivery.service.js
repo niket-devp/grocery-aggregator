@@ -99,9 +99,24 @@ export async function confirmPickup(supabaseAdmin, userId, assignmentId, pickupN
     pickup_notes: String(pickupNotes).trim(),
     picked_up_at: new Date().toISOString(),
   });
-  await orderRepo.updateOrderById(supabaseAdmin, assignment.order_id, {
-    status: 'out_for_delivery',
-  });
+  if (assignment.shop_order_id) {
+    await orderRepo.releaseReservedStockOnPickup(
+      supabaseAdmin,
+      assignment.shop_order_id,
+      'out_for_delivery'
+    );
+  } else {
+    const shopOrders = await orderRepo.findShopOrdersByOrderId(supabaseAdmin, assignment.order_id);
+    if (shopOrders.length > 0) {
+      for (const so of shopOrders) {
+        await orderRepo.releaseReservedStockOnPickup(supabaseAdmin, so.id, 'out_for_delivery');
+      }
+    } else {
+      await orderRepo.updateOrderById(supabaseAdmin, assignment.order_id, {
+        status: 'out_for_delivery',
+      });
+    }
+  }
   return updated;
 }
 

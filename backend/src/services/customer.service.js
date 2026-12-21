@@ -419,10 +419,7 @@ export async function cancelCustomerOrder(supabaseAdmin, customerId, orderId, re
   if (!['placed', 'accepted'].includes(order.status)) {
     throw new AppError('Order can only be cancelled before packing/dispatch.', 422, 'CANNOT_CANCEL');
   }
-  return orderRepo.updateOrderById(supabaseAdmin, orderId, {
-    status: 'cancelled',
-    rejection_reason: reason,
-  });
+  return orderRepo.cancelCustomerOrderWithRestock(supabaseAdmin, orderId, customerId, reason);
 }
 
 export async function getOrderInvoice(supabaseAdmin, customerId, orderId) {
