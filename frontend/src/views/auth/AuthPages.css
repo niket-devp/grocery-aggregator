@@ -9,7 +9,8 @@
 .auth-card {
   width: 100%;
   max-width: 450px;
-  border-top: 3px solid var(--color-primary);
+  border: 1.5px solid var(--color-border);
+  border-top: 4px solid var(--color-primary);
   box-shadow: var(--shadow-md);
 }
 
@@ -28,7 +29,8 @@
 .auth-card-wide {
   width: 100%;
   max-width: 740px;
-  border-top: 3px solid var(--color-primary);
+  border: 1.5px solid var(--color-border);
+  border-top: 4px solid var(--color-primary);
   box-shadow: var(--shadow-md);
 }
 
