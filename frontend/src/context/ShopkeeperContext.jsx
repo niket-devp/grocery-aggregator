@@ -516,10 +516,10 @@ export function ShopkeeperProvider({ children }) {
     if (!order) {
       return { ok: false, error: 'Order not found.' };
     }
-    if (order.status !== 'placed' || order.stockDeducted) {
+    if (order.status !== 'placed') {
       return {
         ok: false,
-        error: `Order ${order.id} has already been processed (${order.status}); stock will not be deducted twice.`,
+        error: `Order ${order.id} has already been processed (${order.status}).`,
       };
     }
 
@@ -540,30 +540,32 @@ export function ShopkeeperProvider({ children }) {
       }
     }
 
-    for (const orderItem of order.items) {
-      const storeItem = myProducts.find((p) => p.id === orderItem.productId);
-      const available = storeItem ? storeItem.stock : 0;
-      if (available < orderItem.quantity) {
-        return {
-          ok: false,
-          error: `Cannot accept ${order.id}: insufficient stock for ${orderItem.name} (available ${available}, required ${orderItem.quantity}).`,
-        };
+    if (!order.stockDeducted) {
+      for (const orderItem of order.items) {
+        const storeItem = myProducts.find((p) => p.id === orderItem.productId);
+        const available = storeItem ? storeItem.stock : 0;
+        if (available < orderItem.quantity) {
+          return {
+            ok: false,
+            error: `Cannot accept ${order.id}: insufficient stock for ${orderItem.name} (available ${available}, required ${orderItem.quantity}).`,
+          };
+        }
       }
-    }
 
-    setMyProducts((prev) =>
-      prev.map((storeItem) => {
-        const orderedQty = order.items
-          .filter((item) => item.productId === storeItem.id)
-          .reduce((sum, item) => sum + item.quantity, 0);
-        if (orderedQty <= 0) return storeItem;
-        return {
-          ...storeItem,
-          stock: Math.max(0, storeItem.stock - orderedQty),
-          reservedStock: (storeItem.reservedStock || 0) + orderedQty,
-        };
-      })
-    );
+      setMyProducts((prev) =>
+        prev.map((storeItem) => {
+          const orderedQty = order.items
+            .filter((item) => item.productId === storeItem.id)
+            .reduce((sum, item) => sum + item.quantity, 0);
+          if (orderedQty <= 0) return storeItem;
+          return {
+            ...storeItem,
+            stock: Math.max(0, storeItem.stock - orderedQty),
+            reservedStock: (storeItem.reservedStock || 0) + orderedQty,
+          };
+        })
+      );
+    }
 
     setOrders((prev) =>
       prev.map((o) =>

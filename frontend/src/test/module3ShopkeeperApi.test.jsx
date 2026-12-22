@@ -153,7 +153,7 @@ function createMockShopkeeperFetch(overrides = {}) {
         order_id: 'ord-1',
         shop_id: 'shop-1',
         status: 'placed',
-        stock_deducted: false,
+        stock_deducted: true,
         subtotal: 136,
         discount_total: 8,
         total_amount: 136,
@@ -364,9 +364,6 @@ function createMockShopkeeperFetch(overrides = {}) {
     }
     if (/\/api\/shopkeeper\/orders\/[^/]+\/accept$/.test(u) && method === 'POST') {
       const id = u.split('/').slice(-2, -1)[0];
-      state.myProducts = state.myProducts.map((p) =>
-        p.shop_products_id === 'sp-1' ? { ...p, stock: p.stock - 2, reserved_stock: 2 } : p
-      );
       state.orders = state.orders.map((o) =>
         o.id === id ? { ...o, status: 'accepted', stock_deducted: true } : o
       );
