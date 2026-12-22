@@ -576,13 +576,21 @@ export function ShopkeeperProvider({ children }) {
 
   const rejectOrder = async (orderId, reason = 'Rejected by shopkeeper') => {
     const order = orders.find((o) => o.id === orderId || o.rawId === orderId);
-    if (!order || order.status !== 'placed') {
-      return { ok: false, error: 'Only placed orders can be rejected.' };
+    const allowedRejectStatuses = new Set(['placed', 'accepted', 'preparing', 'ready_for_pickup', 'packed']);
+    if (!order || !allowedRejectStatuses.has(order.status)) {
+      return { ok: false, error: 'Only pre-pickup orders can be rejected.' };
     }
 
     if (getAccessToken('shopkeeper')) {
       try {
         await rejectShopOrderApi(order.rawId || order.id, reason);
+        const [freshProducts, freshOrders] = await Promise.all([
+          getShopProductsApi(),
+          getShopOrdersApi(),
+        ]);
+        setMyProducts(freshProducts);
+        setOrders(freshOrders);
+        return { ok: true };
       } catch (err) {
         if (!err?.isNetworkUnavailable) {
           return { ok: false, error: err?.message || 'Could not reject order.' };
@@ -590,9 +598,25 @@ export function ShopkeeperProvider({ children }) {
       }
     }
 
+    if (order.stockDeducted) {
+      setMyProducts((prev) =>
+        prev.map((storeItem) => {
+          const orderedQty = order.items
+            .filter((item) => item.productId === storeItem.id)
+            .reduce((sum, item) => sum + item.quantity, 0);
+          if (orderedQty <= 0) return storeItem;
+          return {
+            ...storeItem,
+            stock: storeItem.stock + orderedQty,
+            reservedStock: Math.max(0, (storeItem.reservedStock || 0) - orderedQty),
+          };
+        })
+      );
+    }
+
     setOrders((prev) =>
       prev.map((o) =>
-        o.id === order.id ? { ...o, status: 'rejected', rejectionReason: reason } : o
+        o.id === order.id ? { ...o, status: 'rejected', stockDeducted: false, rejectionReason: reason } : o
       )
     );
     return { ok: true };

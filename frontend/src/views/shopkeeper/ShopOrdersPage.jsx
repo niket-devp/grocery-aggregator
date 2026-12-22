@@ -91,14 +91,9 @@ function ShopOrdersPage() {
             View
           </Button>
           {row.status === 'placed' && (
-            <>
-              <Button size="sm" variant="outline" onClick={() => handleAccept(row)}>
-                Accept
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setRejectTarget(row)}>
-                Reject
-              </Button>
-            </>
+            <Button size="sm" variant="outline" onClick={() => handleAccept(row)}>
+              Accept
+            </Button>
           )}
           {row.status === 'accepted' && (
             <Button
@@ -118,6 +113,11 @@ function ShopOrdersPage() {
               Mark Packed
             </Button>
           )}
+          {['placed', 'accepted', 'preparing', 'ready_for_pickup', 'packed'].includes(row.status) && (
+            <Button size="sm" variant="ghost" onClick={() => setRejectTarget(row)}>
+              Reject
+            </Button>
+          )}
           {row.status === 'packed' && (
             <span className="text-muted" style={{ fontSize: '0.85rem' }}>
               Awaiting rider pickup
@@ -132,7 +132,7 @@ function ShopOrdersPage() {
     <div className="stack-lg">
       <PageHeader
         title="Shop Orders"
-        subtitle="Accept or reject incoming orders (with stock reservation), pack accepted orders, and update status."
+        subtitle="Accept or reject pre-pickup orders, pack accepted orders, and notify delivery partners."
       />
 
       {feedback && (

@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import { createApp } from '../src/app.js';
 import { calculateTotalsFromLines } from '../src/services/customer.service.js';
 import { setShopkeeperStatus } from '../src/services/admin.service.js';
-import { acceptOrder, updateShopOrderStatus } from '../src/services/shopkeeper.service.js';
+import { acceptOrder, rejectOrder, updateShopOrderStatus } from '../src/services/shopkeeper.service.js';
 import {
   confirmDelivery,
   confirmPickup,
@@ -13,7 +13,9 @@ import {
 } from '../src/services/delivery.service.js';
 import {
   cancelCustomerOrderWithRestock,
+  rejectShopOrderWithRestock,
   releaseReservedStockOnPickup,
+  reserveOrderStock,
 } from '../src/repositories/order.repository.js';
 import { deleteNotification } from '../src/repositories/finance.repository.js';
 import { validateChangePassword, validateLogin, validateSignup } from '../src/validators/auth.validator.js';
@@ -611,12 +613,15 @@ test('packed orders broadcast to all active riders, shopkeeper cannot confirm pi
 
   const mockSupabase = {
     rpc: async (name) => {
-      if (name === 'accept_shop_order') {
+      if (name === 'reserve_order_stock') {
         shopProduct.stock -= orderItemRow.quantity;
         shopProduct.reserved_stock += orderItemRow.quantity;
         orderItemRow.stock_deducted = true;
-        shopOrderRow.status = 'accepted';
         shopOrderRow.stock_deducted = true;
+        return { data: { ...orderRow }, error: null };
+      }
+      if (name === 'accept_shop_order') {
+        shopOrderRow.status = 'accepted';
         orderRow.status = 'accepted';
         return { data: { ...shopOrderRow }, error: null };
       }
@@ -736,14 +741,21 @@ test('packed orders broadcast to all active riders, shopkeeper cannot confirm pi
     },
   };
 
-  // 1. Accepting order reserves stock and does NOT broadcast to delivery partners yet
+  // 1. Placing order reserves stock immediately (available decreases, reserved increases)
+  await reserveOrderStock(mockSupabase, 'order-1');
+  assert.equal(shopProduct.stock, 7);
+  assert.equal(shopProduct.reserved_stock, 3);
+  assert.equal(orderItemRow.stock_deducted, true);
+  assert.equal(shopOrderRow.stock_deducted, true);
+
+  // 2. Accepting order transitions status with NO stock change & does NOT broadcast to riders yet
   await acceptOrder(mockSupabase, 'user-shop-1', 'so-1');
   assert.equal(shopProduct.stock, 7);
   assert.equal(shopProduct.reserved_stock, 3);
   assert.equal(assignments.length, 0);
   assert.equal(notifications.length, 0);
 
-  // 2. Packing keeps reserved_stock intact and broadcasts to ALL active delivery partners (not pending)
+  // 3. Packing keeps reserved_stock intact and broadcasts to ALL active delivery partners (not pending)
   await updateShopOrderStatus(mockSupabase, 'user-shop-1', 'so-1', 'packed');
   assert.equal(shopProduct.stock, 7);
   assert.equal(shopProduct.reserved_stock, 3);
@@ -753,25 +765,25 @@ test('packed orders broadcast to all active riders, shopkeeper cannot confirm pi
   assert.equal(notifications.length, 2);
   assert.deepEqual(notifications.map((n) => n.recipient_user_id), ['user-dp-1', 'user-dp-2']);
 
-  // 3. Shopkeeper CANNOT confirm pickup
+  // 4. Shopkeeper CANNOT confirm pickup
   await assert.rejects(
     () => updateShopOrderStatus(mockSupabase, 'user-shop-1', 'so-1', 'picked_up'),
     (err) => err.statusCode === 403 && err.code === 'PICKUP_CONFIRMATION_FORBIDDEN'
   );
 
-  // 4. First delivery partner accepts; other pending assignment is cancelled
+  // 5. First delivery partner accepts; other pending assignment is cancelled
   const claimed = await respondToRequest(mockSupabase, 'user-dp-1', 'asg-1', 'accept');
   assert.equal(claimed.assignment_status, 'assigned');
   assert.equal(assignments[0].assignment_status, 'assigned');
   assert.equal(assignments[1].assignment_status, 'cancelled');
 
-  // 5. Second delivery partner cannot accept once claimed
+  // 6. Second delivery partner cannot accept once claimed
   await assert.rejects(
     () => respondToRequest(mockSupabase, 'user-dp-2', 'asg-2', 'accept'),
     (err) => err.statusCode === 409
   );
 
-  // 6. Delivery partner confirms pickup -> releases reserved_stock once & syncs orders + shop_orders
+  // 7. Delivery partner confirms pickup -> releases reserved_stock once & syncs orders + shop_orders
   await confirmPickup(mockSupabase, 'user-dp-1', 'asg-1', 'Sealed bag');
   assert.equal(shopProduct.stock, 7);
   assert.equal(shopProduct.reserved_stock, 0);
@@ -779,14 +791,172 @@ test('packed orders broadcast to all active riders, shopkeeper cannot confirm pi
   assert.equal(orderRow.status, 'out_for_delivery');
   assert.equal(shopOrderRow.status, 'out_for_delivery');
 
-  // 7. Shopkeeper cannot move order back to packed after pickup
+  // 8. Shopkeeper cannot move order back to packed after pickup
   await assert.rejects(
     () => updateShopOrderStatus(mockSupabase, 'user-shop-1', 'so-1', 'packed'),
     (err) => err.statusCode === 422 && err.code === 'INVALID_TRANSITION'
   );
 
-  // 8. Delivery partner confirms delivery -> syncs both orders and shop_orders
+  // 9. Delivery partner confirms delivery -> syncs both orders and shop_orders
   await confirmDelivery(mockSupabase, 'user-dp-1', 'asg-1', { deliveryProofNote: 'Handed over' });
   assert.equal(orderRow.status, 'delivered');
   assert.equal(shopOrderRow.status, 'delivered');
+});
+
+test('FreshCart rice stock lifecycle: reserve on place, keep on accept/pack, release on pickup, restore on cancel/reject, and validate full release', async () => {
+  const riceProduct = { shop_products_id: 'sp-rice', stock: 100, reserved_stock: 0 };
+  const shops = [{ shop_id: 'shop-1', user_id: 'user-shop-1' }];
+  const orders = [
+    { id: 'ord-a', customer_id: 'cust-a', shop_id: 'shop-1', status: 'placed' },
+    { id: 'ord-b', customer_id: 'cust-b', shop_id: 'shop-1', status: 'placed' },
+  ];
+  const shopOrders = [
+    { id: 'so-a', order_id: 'ord-a', shop_id: 'shop-1', status: 'placed', stock_deducted: false, reserved_released: false },
+    { id: 'so-b', order_id: 'ord-b', shop_id: 'shop-1', status: 'placed', stock_deducted: false, reserved_released: false },
+  ];
+  const orderItems = [
+    { id: 'oi-a', order_id: 'ord-a', shop_order_id: 'so-a', shop_product_id: 'sp-rice', product_name_snapshot: 'Rice', quantity: 10, stock_deducted: false },
+    { id: 'oi-b', order_id: 'ord-b', shop_order_id: 'so-b', shop_product_id: 'sp-rice', product_name_snapshot: 'Rice', quantity: 15, stock_deducted: false },
+  ];
+
+  const supabase = {
+    rpc: async (fnName) => ({
+      data: null,
+      error: { code: 'PGRST202', message: `Could not find the function ${fnName}` },
+    }),
+    from(table) {
+      const filters = [];
+      let pendingUpdate = null;
+      const matches = (row) =>
+        filters.every(({ op, col, val }) => {
+          if (op === 'eq') return row[col] === val;
+          if (op === 'in') return val.includes(row[col]);
+          return row[col] !== val;
+        });
+
+      const run = () => {
+        if (table === 'shops') {
+          const rows = shops.filter(matches);
+          return { data: rows, single: rows[0] || null, error: null };
+        }
+        if (table === 'shop_products') {
+          const rows = [riceProduct].filter(matches);
+          if (pendingUpdate) rows.forEach((r) => Object.assign(r, pendingUpdate));
+          return { data: rows.map((r) => ({ ...r })), single: rows[0] ? { ...rows[0] } : null, error: null };
+        }
+        if (table === 'shop_orders') {
+          const rows = shopOrders.filter(matches);
+          if (pendingUpdate) rows.forEach((r) => Object.assign(r, pendingUpdate));
+          return { data: rows.map((r) => ({ ...r })), single: rows[0] ? { ...rows[0] } : null, error: null };
+        }
+        if (table === 'orders') {
+          const rows = orders.filter(matches);
+          if (pendingUpdate) rows.forEach((r) => Object.assign(r, pendingUpdate));
+          return {
+            data: rows.map((r) => ({
+              ...r,
+              shop_orders: shopOrders.filter((so) => so.order_id === r.id).map((so) => ({ ...so })),
+              order_items: orderItems.filter((oi) => oi.order_id === r.id).map((oi) => ({ ...oi })),
+            })),
+            single: rows[0]
+              ? {
+                  ...rows[0],
+                  shop_orders: shopOrders.filter((so) => so.order_id === rows[0].id).map((so) => ({ ...so })),
+                  order_items: orderItems.filter((oi) => oi.order_id === rows[0].id).map((oi) => ({ ...oi })),
+                }
+              : null,
+            error: null,
+          };
+        }
+        if (table === 'order_items') {
+          const rows = orderItems.filter(matches);
+          if (pendingUpdate) rows.forEach((r) => Object.assign(r, pendingUpdate));
+          return { data: rows.map((r) => ({ ...r })), single: rows[0] ? { ...rows[0] } : null, error: null };
+        }
+        if (table === 'delivery_assignments') {
+          return { data: [], single: null, error: null };
+        }
+        return { data: [], single: null, error: null };
+      };
+
+      const chain = {
+        select: () => chain,
+        eq: (col, val) => { filters.push({ op: 'eq', col, val }); return chain; },
+        in: (col, val) => { filters.push({ op: 'in', col, val }); return chain; },
+        neq: (col, val) => { filters.push({ op: 'neq', col, val }); return chain; },
+        update: (vals) => { pendingUpdate = vals; return chain; },
+        single: async () => {
+          const res = run();
+          return { data: res.single, error: res.error };
+        },
+        maybeSingle: async () => {
+          const res = run();
+          return { data: res.single || null, error: res.error };
+        },
+        then: (resolve, reject) => Promise.resolve(run()).then(resolve, reject),
+      };
+      return chain;
+    },
+  };
+
+  // Step 1: Customer A places 10 kg order -> 90 available, 10 reserved, Physical = 100
+  await reserveOrderStock(supabase, 'ord-a');
+  assert.equal(riceProduct.stock, 90);
+  assert.equal(riceProduct.reserved_stock, 10);
+  assert.equal(riceProduct.stock + riceProduct.reserved_stock, 100);
+
+  // Step 2: Customer B places 15 kg order -> 75 available, 25 reserved, Physical = 100
+  await reserveOrderStock(supabase, 'ord-b');
+  assert.equal(riceProduct.stock, 75);
+  assert.equal(riceProduct.reserved_stock, 25);
+  assert.equal(riceProduct.stock + riceProduct.reserved_stock, 100);
+
+  // Step 3: Shopkeeper accepts both orders -> No change to stock or reserved_stock
+  await acceptOrder(supabase, 'user-shop-1', 'so-a');
+  await acceptOrder(supabase, 'user-shop-1', 'so-b');
+  assert.equal(riceProduct.stock, 75);
+  assert.equal(riceProduct.reserved_stock, 25);
+
+  // Step 4: Rider picks up Order A (10 kg) -> 75 available, 15 reserved, Physical = 90
+  await releaseReservedStockOnPickup(supabase, 'so-a', 'picked_up');
+  assert.equal(riceProduct.stock, 75);
+  assert.equal(riceProduct.reserved_stock, 15);
+  assert.equal(riceProduct.stock + riceProduct.reserved_stock, 90);
+  assert.equal(shopOrders[0].reserved_released, true);
+
+  // Step 5: Order B (15 kg) rejected before pickup -> 90 available, 0 reserved, Physical = 90
+  await rejectOrder(supabase, 'user-shop-1', 'so-b', 'Store closing early');
+  assert.equal(riceProduct.stock, 90);
+  assert.equal(riceProduct.reserved_stock, 0);
+  assert.equal(shopOrders[1].status, 'rejected');
+  assert.equal(shopOrders[1].stock_deducted, false);
+  assert.equal(orderItems[1].stock_deducted, false);
+
+  // Validation guard: insufficient reserved_stock prevents setting reserved_released = true
+  shopOrders[1].status = 'packed';
+  shopOrders[1].stock_deducted = true;
+  shopOrders[1].reserved_released = false;
+  orderItems[1].stock_deducted = true;
+  riceProduct.reserved_stock = 5; // less than 15 required
+  await assert.rejects(
+    () => releaseReservedStockOnPickup(supabase, 'so-b', 'picked_up'),
+    (err) => err.code === 'INSUFFICIENT_RESERVED_STOCK'
+  );
+  assert.equal(shopOrders[1].reserved_released, false);
+
+  // Cancellation before pickup restores full reservation (15 kg) back to available stock
+  riceProduct.stock = 75;
+  riceProduct.reserved_stock = 15;
+  orders[1].status = 'packed';
+  await cancelCustomerOrderWithRestock(supabase, 'ord-b', 'cust-b', 'Cancelled before pickup');
+  assert.equal(riceProduct.stock, 90);
+  assert.equal(riceProduct.reserved_stock, 0);
+  assert.equal(shopOrders[1].status, 'cancelled');
+  assert.equal(orders[1].status, 'cancelled');
+
+  // Direct rejectShopOrderWithRestock blocked once pickup already released stock
+  await assert.rejects(
+    () => rejectShopOrderWithRestock(supabase, 'so-a', 'Late reject'),
+    (err) => err.code === 'INVALID_TRANSITION'
+  );
 });

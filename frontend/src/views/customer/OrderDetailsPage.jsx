@@ -86,7 +86,7 @@ function OrderDetailsPage() {
     isDelivered ||
     order.status.startsWith('return') ||
     order.status.startsWith('replace');
-  const canCancel = ['placed', 'accepted'].includes(order.status);
+  const canCancel = ['placed', 'accepted', 'preparing', 'ready_for_pickup', 'packed'].includes(order.status);
   const canAdvance = !isBackendSession && !isDelivered && !TERMINAL_STATUSES.has(order.status);
 
   const handleSubmitRating = async (event) => {

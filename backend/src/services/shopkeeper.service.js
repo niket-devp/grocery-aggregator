@@ -285,15 +285,10 @@ export async function rejectOrder(supabaseAdmin, userId, shopOrderId, reason = '
   if (existing.shop_id !== shop.shop_id) {
     throw new AppError('Order does not belong to your shop.', 403, 'FORBIDDEN');
   }
-  if (existing.status !== 'placed') {
-    throw new AppError('Only placed orders can be rejected.', 422, 'INVALID_TRANSITION');
+  if (!['placed', 'accepted', 'preparing', 'ready_for_pickup', 'packed'].includes(existing.status)) {
+    throw new AppError('Only pre-pickup orders can be rejected.', 422, 'INVALID_TRANSITION');
   }
-  const updated = await orderRepo.updateShopOrderById(supabaseAdmin, shopOrderId, { status: 'rejected' });
-  await orderRepo.updateOrderById(supabaseAdmin, existing.order_id, {
-    status: 'rejected',
-    rejection_reason: reason,
-  });
-  return updated;
+  return orderRepo.rejectShopOrderWithRestock(supabaseAdmin, shopOrderId, reason);
 }
 
 export async function updateShopOrderStatus(supabaseAdmin, userId, shopOrderId, nextStatus) {

@@ -276,106 +276,144 @@ export async function placeCheckoutOrder(supabaseAdmin, customerId, body) {
     return marginCache.get(cacheKey);
   };
 
+  for (const line of cartSummary.items) {
+    if (Number(line.availableStock || 0) < Number(line.quantity || 0)) {
+      throw new AppError(
+        `Insufficient stock for ${line.name} (available: ${line.availableStock || 0}, requested: ${line.quantity}).`,
+        422,
+        'INSUFFICIENT_STOCK'
+      );
+    }
+  }
+
   const createdOrders = [];
   const expectedDelivery = new Date(Date.now() + 25 * 60 * 1000).toISOString();
   const shopEntries = Array.from(byShop.entries());
   const grandSubtotal = cartSummary.totals.subtotal || 1;
   let remainingCoupon = roundCurrency(Math.min(couponDiscount, cartSummary.totals.total));
 
-  for (let index = 0; index < shopEntries.length; index += 1) {
-    const [shopId, lines] = shopEntries[index];
-    const shopTotals = calculateTotalsFromLines(lines);
+  try {
+    for (let index = 0; index < shopEntries.length; index += 1) {
+      const [shopId, lines] = shopEntries[index];
+      const shopTotals = calculateTotalsFromLines(lines);
 
-    const isLast = index === shopEntries.length - 1;
-    const shopCouponShare =
-      remainingCoupon <= 0
-        ? 0
-        : isLast
-          ? remainingCoupon
-          : roundCurrency((remainingCoupon * shopTotals.subtotal) / grandSubtotal);
-    remainingCoupon = roundCurrency(Math.max(0, remainingCoupon - shopCouponShare));
+      const isLast = index === shopEntries.length - 1;
+      const shopCouponShare =
+        remainingCoupon <= 0
+          ? 0
+          : isLast
+            ? remainingCoupon
+            : roundCurrency((remainingCoupon * shopTotals.subtotal) / grandSubtotal);
+      remainingCoupon = roundCurrency(Math.max(0, remainingCoupon - shopCouponShare));
 
-    const effectiveDiscountTotal = roundCurrency(shopTotals.discount + shopCouponShare);
-    const effectiveTotalAmount = roundCurrency(Math.max(1, shopTotals.total - shopCouponShare));
+      const effectiveDiscountTotal = roundCurrency(shopTotals.discount + shopCouponShare);
+      const effectiveTotalAmount = roundCurrency(Math.max(1, shopTotals.total - shopCouponShare));
 
-    let platformMargin = 0;
-    let deliveryMargin = 0;
-    for (const line of lines) {
-      const margin = await resolveMargin(line.categoryId);
-      const lineTotal = roundCurrency(line.unitPrice * line.quantity);
-      platformMargin += (lineTotal * Number(margin.platform_percent)) / 100;
-      deliveryMargin += (lineTotal * Number(margin.delivery_percent)) / 100;
-    }
-    platformMargin = roundCurrency(platformMargin);
-    deliveryMargin = roundCurrency(deliveryMargin);
-    const shopkeeperPayout = roundCurrency(
-      Math.max(0, shopTotals.subtotal - platformMargin - deliveryMargin)
-    );
-    const codeSuffix = `${Date.now().toString().slice(-4)}${Math.floor(Math.random() * 90 + 10)}`;
+      let platformMargin = 0;
+      let deliveryMargin = 0;
+      for (const line of lines) {
+        const margin = await resolveMargin(line.categoryId);
+        const lineTotal = roundCurrency(line.unitPrice * line.quantity);
+        platformMargin += (lineTotal * Number(margin.platform_percent)) / 100;
+        deliveryMargin += (lineTotal * Number(margin.delivery_percent)) / 100;
+      }
+      platformMargin = roundCurrency(platformMargin);
+      deliveryMargin = roundCurrency(deliveryMargin);
+      const shopkeeperPayout = roundCurrency(
+        Math.max(0, shopTotals.subtotal - platformMargin - deliveryMargin)
+      );
+      const codeSuffix = `${Date.now().toString().slice(-4)}${Math.floor(Math.random() * 90 + 10)}`;
 
-    const order = await orderRepo.insertOrder(supabaseAdmin, {
-      order_code: `ORD-${codeSuffix}`,
-      invoice_number: `INV-${new Date().getFullYear()}-${codeSuffix}`,
-      customer_id: customerId,
-      shop_id: shopId,
-      address_snapshot: resolvedAddress,
-      pincode: resolvedAddress.pincode,
-      expected_delivery_at: expectedDelivery,
-      status: 'placed',
-      subtotal: shopTotals.subtotal,
-      discount_total: effectiveDiscountTotal,
-      tax_amount: shopTotals.taxAmount,
-      delivery_fee: shopTotals.deliveryFee,
-      total_amount: effectiveTotalAmount,
-      platform_margin_amount: platformMargin,
-      shopkeeper_payout_amount: shopkeeperPayout,
-      delivery_payout_amount: deliveryMargin,
-    });
+      const order = await orderRepo.insertOrder(supabaseAdmin, {
+        order_code: `ORD-${codeSuffix}`,
+        invoice_number: `INV-${new Date().getFullYear()}-${codeSuffix}`,
+        customer_id: customerId,
+        shop_id: shopId,
+        address_snapshot: resolvedAddress,
+        pincode: resolvedAddress.pincode,
+        expected_delivery_at: expectedDelivery,
+        status: 'placed',
+        subtotal: shopTotals.subtotal,
+        discount_total: effectiveDiscountTotal,
+        tax_amount: shopTotals.taxAmount,
+        delivery_fee: shopTotals.deliveryFee,
+        total_amount: effectiveTotalAmount,
+        platform_margin_amount: platformMargin,
+        shopkeeper_payout_amount: shopkeeperPayout,
+        delivery_payout_amount: deliveryMargin,
+      });
 
-    const shopOrder = await orderRepo.insertShopOrder(supabaseAdmin, {
-      order_id: order.id,
-      shop_id: shopId,
-      status: 'placed',
-      subtotal: shopTotals.subtotal,
-      discount_total: effectiveDiscountTotal,
-      tax_amount: shopTotals.taxAmount,
-      total_amount: effectiveTotalAmount,
-    });
-
-    await orderRepo.insertOrderItems(
-      supabaseAdmin,
-      lines.map((item) => ({
+      const shopOrder = await orderRepo.insertShopOrder(supabaseAdmin, {
         order_id: order.id,
-        shop_order_id: shopOrder.id,
-        shop_product_id: item.shopProductId,
-        master_product_id: item.masterProductId,
-        product_name_snapshot: item.name,
-        unit_snapshot: item.unit,
-        quantity: item.quantity,
-        unit_price: item.unitPrice,
-        mrp_snapshot: item.mrp,
-      }))
-    );
+        shop_id: shopId,
+        status: 'placed',
+        subtotal: shopTotals.subtotal,
+        discount_total: effectiveDiscountTotal,
+        tax_amount: shopTotals.taxAmount,
+        total_amount: effectiveTotalAmount,
+      });
 
-    const cardLast4 = paymentDetails.cardNumber
-      ? String(paymentDetails.cardNumber).replace(/\D/g, '').slice(-4)
-      : null;
+      await orderRepo.insertOrderItems(
+        supabaseAdmin,
+        lines.map((item) => ({
+          order_id: order.id,
+          shop_order_id: shopOrder.id,
+          shop_product_id: item.shopProductId,
+          master_product_id: item.masterProductId,
+          product_name_snapshot: item.name,
+          unit_snapshot: item.unit,
+          quantity: item.quantity,
+          unit_price: item.unitPrice,
+          mrp_snapshot: item.mrp,
+        }))
+      );
 
-    await orderRepo.insertPayment(supabaseAdmin, {
-      order_id: order.id,
-      payment_method: paymentMethod,
-      amount: effectiveTotalAmount,
-      upi_app: paymentDetails.upiApp || null,
-      upi_id_masked: paymentDetails.upiId || null,
-      card_last4: cardLast4,
-      bank_ifsc: paymentDetails.bankIfsc || null,
-      transaction_id: `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      payment_status: paymentMethod === 'COD' ? 'pending' : 'successful',
-      paid_at: paymentMethod === 'COD' ? null : new Date().toISOString(),
-    });
+      try {
+        await orderRepo.reserveOrderStock(supabaseAdmin, order.id);
+      } catch (reserveErr) {
+        await supabaseAdmin
+          .from('orders')
+          .update({ status: 'cancelled', rejection_reason: 'Stock reservation failed during checkout' })
+          .eq('id', order.id);
+        await supabaseAdmin
+          .from('shop_orders')
+          .update({ status: 'cancelled' })
+          .eq('order_id', order.id);
+        throw reserveErr;
+      }
 
-    const fullOrder = await orderRepo.findOrderById(supabaseAdmin, order.id);
-    createdOrders.push(fullOrder);
+      const cardLast4 = paymentDetails.cardNumber
+        ? String(paymentDetails.cardNumber).replace(/\D/g, '').slice(-4)
+        : null;
+
+      await orderRepo.insertPayment(supabaseAdmin, {
+        order_id: order.id,
+        payment_method: paymentMethod,
+        amount: effectiveTotalAmount,
+        upi_app: paymentDetails.upiApp || null,
+        upi_id_masked: paymentDetails.upiId || null,
+        card_last4: cardLast4,
+        bank_ifsc: paymentDetails.bankIfsc || null,
+        transaction_id: `TXN-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        payment_status: paymentMethod === 'COD' ? 'pending' : 'successful',
+        paid_at: paymentMethod === 'COD' ? null : new Date().toISOString(),
+      });
+
+      const fullOrder = await orderRepo.findOrderById(supabaseAdmin, order.id);
+      createdOrders.push(fullOrder);
+    }
+  } catch (checkoutErr) {
+    for (const prevOrder of createdOrders) {
+      await orderRepo
+        .cancelCustomerOrderWithRestock(
+          supabaseAdmin,
+          prevOrder.id,
+          customerId,
+          'Checkout rollback after stock conflict'
+        )
+        .catch(() => {});
+    }
+    throw checkoutErr;
   }
 
   await cartRepo.clearCart(supabaseAdmin, customerId);
@@ -416,8 +454,8 @@ export async function getOrderDetails(supabaseAdmin, customerId, orderId) {
 
 export async function cancelCustomerOrder(supabaseAdmin, customerId, orderId, reason = 'Cancelled by customer') {
   const order = await getOrderDetails(supabaseAdmin, customerId, orderId);
-  if (!['placed', 'accepted'].includes(order.status)) {
-    throw new AppError('Order can only be cancelled before packing/dispatch.', 422, 'CANNOT_CANCEL');
+  if (!['placed', 'accepted', 'preparing', 'ready_for_pickup', 'packed'].includes(order.status)) {
+    throw new AppError('Order can only be cancelled before pickup.', 422, 'CANNOT_CANCEL');
   }
   return orderRepo.cancelCustomerOrderWithRestock(supabaseAdmin, orderId, customerId, reason);
 }
