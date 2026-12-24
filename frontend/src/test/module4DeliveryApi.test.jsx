@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextMemoryRouter } from './NextMemoryRouter';
 import TestAppRouter from './TestAppRouter';
-import { clearAccessToken, setAccessToken } from '../api/apiClient';
+import { clearAccessToken, setAccessToken } from '../apiService/apiClient';
 
 function jsonResponse(payload, status = 200) {
   return {

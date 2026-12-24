@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { getAccessToken } from '../api/apiClient';
+import { getAccessToken } from '../apiService/apiClient';
 import {
   addCartItemApi,
   cancelCustomerOrderApi,
@@ -21,7 +21,7 @@ import {
   updateAddressApi,
   updateCartItemApi,
   validateOfferApi,
-} from '../api/customerApi';
+} from '../apiService/customerApi';
 import {
   changePasswordApi,
   deleteNotificationApi,
@@ -32,7 +32,7 @@ import {
   markNotificationReadApi,
   signupApi,
   updateProfileApi,
-} from '../api/authApi';
+} from '../apiService/authApi';
 
 const CustomerContext = createContext(null);
 

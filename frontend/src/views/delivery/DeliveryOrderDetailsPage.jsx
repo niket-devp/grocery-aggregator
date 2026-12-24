@@ -9,7 +9,7 @@ import Button from '../../components/common/Button';
 import StatusBadge from '../../components/common/StatusBadge';
 import Notification from '../../components/common/Notification';
 import EmptyState from '../../components/common/EmptyState';
-import { getAccessToken } from '../../api/apiClient';
+import { getAccessToken } from '../../apiService/apiClient';
 import { useDelivery } from '../../context/DeliveryContext';
 import './DeliveryPanel.css';
 

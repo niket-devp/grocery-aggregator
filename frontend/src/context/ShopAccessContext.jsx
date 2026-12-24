@@ -7,16 +7,16 @@ import {
   getAdminShopkeepersApi,
   updateAdminShopkeeperApi,
   updateAdminShopkeeperStatusApi,
-} from '../api/adminApi';
+} from '../apiService/adminApi';
 import {
   mapShopFromApi,
-} from '../api/adminApi';
+} from '../apiService/adminApi';
 import {
   getMyShopApplicationApi,
   registerShopWithDocsApi,
-} from '../api/shopkeeperApi';
-import { apiRequest, clearAccessToken, getAccessToken } from '../api/apiClient';
-import { loginApi, logoutApi } from '../api/authApi';
+} from '../apiService/shopkeeperApi';
+import { apiRequest, clearAccessToken, getAccessToken } from '../apiService/apiClient';
+import { loginApi, logoutApi } from '../apiService/authApi';
 
 const STORAGE_KEY = 'freshcart-shop-access';
 const ShopAccessContext = createContext(null);

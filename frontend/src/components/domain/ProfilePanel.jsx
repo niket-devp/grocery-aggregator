@@ -8,8 +8,8 @@ import Button from '../common/Button';
 import Modal from '../common/Modal';
 import Notification from '../common/Notification';
 import StatusBadge from '../common/StatusBadge';
-import { getAccessToken } from '../../api/apiClient';
-import { uploadFileApi } from '../../api/uploadApi';
+import { getAccessToken } from '../../apiService/apiClient';
+import { uploadFileApi } from '../../apiService/uploadApi';
 import './ProfilePanel.css';
 
 function normalizeTenDigitContact(value) {

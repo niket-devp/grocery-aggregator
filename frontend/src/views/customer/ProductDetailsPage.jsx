@@ -14,7 +14,7 @@ import EmptyState from '../../components/common/EmptyState';
 import LoadingIndicator from '../../components/common/LoadingIndicator';
 import OrderStatusStepper from '../../components/domain/OrderStatusStepper';
 import { ProductArtwork } from '../../components/domain/ProductArtwork';
-import { fetchProductById } from '../../api/customerProductsApi';
+import { fetchProductById } from '../../apiService/customerProductsApi';
 import { useCustomer } from '../../context/CustomerContext';
 import { usePincode } from '../../context/PincodeContext';
 

@@ -4,10 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { NextMemoryRouter } from './NextMemoryRouter';
 import TestAppRouter from './TestAppRouter';
 import ProfilePanel from '../components/domain/ProfilePanel';
-import { apiRequest, clearAccessToken, getAccessToken, setAccessToken } from '../api/apiClient';
-import { changePasswordApi, forgotPasswordApi, loginApi, logoutApi, signupApi } from '../api/authApi';
-import { mergeSelectedFiles, uploadFileApi } from '../api/uploadApi';
-import { uploadShopDocuments } from '../api/shopkeeperApi';
+import { apiRequest, clearAccessToken, getAccessToken, setAccessToken } from '../apiService/apiClient';
+import { changePasswordApi, forgotPasswordApi, loginApi, logoutApi, signupApi } from '../apiService/authApi';
+import { mergeSelectedFiles, uploadFileApi } from '../apiService/uploadApi';
+import { uploadShopDocuments } from '../apiService/shopkeeperApi';
 
 describe('Module 1: Core API Client, Auth & Upload Integration', () => {
   it('stores and forwards role-scoped Bearer tokens and parses standardized API errors', async () => {

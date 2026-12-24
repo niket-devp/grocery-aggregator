@@ -23,9 +23,9 @@ import {
   setProductPincodeRuleApi,
   updateAdminCustomerStatusApi,
   updateAdminProductApi,
-} from '../api/adminApi';
-import { ApiError, clearAccessToken, getAccessToken } from '../api/apiClient';
-import { changePasswordApi, loginApi, logoutApi, updateProfileApi } from '../api/authApi';
+} from '../apiService/adminApi';
+import { ApiError, clearAccessToken, getAccessToken } from '../apiService/apiClient';
+import { changePasswordApi, loginApi, logoutApi, updateProfileApi } from '../apiService/authApi';
 import { ADMIN_CATEGORY_OPTIONS } from '../constants/categories';
 
 const EMPTY_ADMIN_ACCOUNT = {

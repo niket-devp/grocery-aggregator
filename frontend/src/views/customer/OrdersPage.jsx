@@ -11,7 +11,7 @@ import SearchBar from '../../components/common/SearchBar';
 import Dropdown from '../../components/common/Dropdown';
 import Input from '../../components/common/Input';
 import Notification from '../../components/common/Notification';
-import { getAccessToken } from '../../api/apiClient';
+import { getAccessToken } from '../../apiService/apiClient';
 import { useCustomer } from '../../context/CustomerContext';
 
 const ORDER_TYPE_OPTIONS = [

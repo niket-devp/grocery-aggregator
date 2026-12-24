@@ -7,11 +7,11 @@ import {
   getAdminDeliveryPartnersApi,
   updateAdminDeliveryPartnerApi,
   updateAdminDeliveryPartnerStatusApi,
-} from '../api/adminApi';
+} from '../apiService/adminApi';
 import {
   clearAccessToken,
   getAccessToken,
-} from '../api/apiClient';
+} from '../apiService/apiClient';
 import {
   changePasswordApi,
   deleteNotificationApi,
@@ -20,7 +20,7 @@ import {
   logoutApi,
   markNotificationReadApi,
   updateProfileApi,
-} from '../api/authApi';
+} from '../apiService/authApi';
 import {
   confirmDeliveryDropApi,
   confirmDeliveryPickupApi,
@@ -30,8 +30,8 @@ import {
   registerDeliveryPartnerApi,
   respondDeliveryAssignmentApi,
   updateDeliveryProfileApi,
-} from '../api/deliveryApi';
-import { uploadFileApi } from '../api/uploadApi';
+} from '../apiService/deliveryApi';
+import { uploadFileApi } from '../apiService/uploadApi';
 
 const EMPTY_PARTNER_PROFILE = {
   id: '',

@@ -5,7 +5,7 @@ const nextConfig = {
     unoptimized: true,
   },
   async rewrites() {
-    const backendOrigin = process.env.BACKEND_URL || 'http://127.0.0.1:5000';
+    const backendOrigin = process.env.BACKEND_URL;
     return [
       {
         source: '/api/:path*',

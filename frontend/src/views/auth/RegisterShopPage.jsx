@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { getAccessToken } from '../../api/apiClient';
-import { mergeSelectedFiles } from '../../api/uploadApi';
+import { getAccessToken } from '../../apiService/apiClient';
+import { mergeSelectedFiles } from '../../apiService/uploadApi';
 import Card from '../../components/common/Card';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';

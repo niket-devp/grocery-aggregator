@@ -98,6 +98,7 @@ function ProductsPage() {
       <div className="grid grid-3">
         <StatCard
           label="Categories"
+          // value={`${STOREFRONT_CATEGORIES.length}`}
           value={`${STOREFRONT_CATEGORIES.length}`}
           hint="Curated grocery aisles"
           icon={<LayersIcon size={16} />}

@@ -7,7 +7,7 @@ import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
 import Notification from '../../components/common/Notification';
 import StatusBadge from '../../components/common/StatusBadge';
-import { mergeSelectedFiles } from '../../api/uploadApi';
+import { mergeSelectedFiles } from '../../apiService/uploadApi';
 import { useShopkeeper } from '../../context/ShopkeeperContext';
 
 function ShopRegistrationPage() {

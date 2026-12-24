@@ -1,8 +1,8 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { getAccessToken } from '../api/apiClient';
-import { changePasswordApi, getProfileApi, updateProfileApi } from '../api/authApi';
+import { getAccessToken } from '../apiService/apiClient';
+import { changePasswordApi, getProfileApi, updateProfileApi } from '../apiService/authApi';
 import {
   acceptShopOrderApi,
   addShopProductApi,
@@ -26,7 +26,7 @@ import {
   updateShopProductApi,
   updateShopProfileApi,
   uploadShopDocuments,
-} from '../api/shopkeeperApi';
+} from '../apiService/shopkeeperApi';
 import { ADMIN_CATEGORY_OPTIONS } from '../constants/categories';
 import { useShopkeeperAccess } from './ShopAccessContext';
 

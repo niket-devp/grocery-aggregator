@@ -14,7 +14,7 @@ import RatingStars from '../../components/common/RatingStars';
 import Notification from '../../components/common/Notification';
 import EmptyState from '../../components/common/EmptyState';
 import OrderStatusStepper from '../../components/domain/OrderStatusStepper';
-import { getAccessToken } from '../../api/apiClient';
+import { getAccessToken } from '../../apiService/apiClient';
 import { useCustomer } from '../../context/CustomerContext';
 
 const RESOLUTION_REASONS = [

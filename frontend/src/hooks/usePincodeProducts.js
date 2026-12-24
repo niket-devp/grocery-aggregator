@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   buildProductsQueryUrl,
   fetchProductsByPincode,
-} from '../api/customerProductsApi';
+} from '../apiService/customerProductsApi';
 
 export function usePincodeProducts({
   pincode,
